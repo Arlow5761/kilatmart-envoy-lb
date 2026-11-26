@@ -1,5 +1,0 @@
-package kirimcepat
-
-func Initialize() {
-
-}

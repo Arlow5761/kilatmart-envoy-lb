@@ -5,10 +5,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Arlow5761/kilatmart-envoy-lb/internal/analytics"
 	"github.com/Arlow5761/kilatmart-envoy-lb/internal/billing"
-	"github.com/Arlow5761/kilatmart-envoy-lb/internal/inventory"
-	"github.com/Arlow5761/kilatmart-envoy-lb/internal/kirimcepat"
 	"github.com/Arlow5761/kilatmart-envoy-lb/internal/orders"
 )
 
@@ -24,14 +21,8 @@ func main() {
 	}
 
 	switch role {
-	case "analytics":
-		analytics.Initialize()
 	case "billing":
 		billing.Initialize()
-	case "inventory":
-		inventory.Initialize()
-	case "kirimcepat":
-		kirimcepat.Initialize()
 	case "orders":
 		orders.Initialize()
 	default:

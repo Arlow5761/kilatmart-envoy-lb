@@ -1,5 +1,0 @@
-package analytics
-
-func Initialize() {
-
-}
