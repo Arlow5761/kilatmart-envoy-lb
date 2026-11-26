@@ -33,10 +33,10 @@ type Problem struct {
 
 // ProductInfo defines model for ProductInfo.
 type ProductInfo struct {
-	Description *string `json:"description,omitempty"`
-	Name        string  `json:"name"`
-	ProductId   string  `json:"productId"`
-	Stock       *int    `json:"stock,omitempty"`
+	Description string `json:"description"`
+	Name        string `json:"name"`
+	ProductId   string `json:"productId"`
+	Stock       int    `json:"stock"`
 }
 
 // StockDelta defines model for StockDelta.

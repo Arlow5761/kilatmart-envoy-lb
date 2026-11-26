@@ -132,7 +132,7 @@ components:
           type: integer
     ProductInfo:
       type: object
-      required: [productId, name, description stock]
+      required: [productId, name, description, stock]
       properties:
         productId:
           type: string
