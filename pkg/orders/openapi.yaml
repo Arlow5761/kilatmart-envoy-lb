@@ -24,6 +24,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderInfo'
+        '409':
+          description: Request is a duplicate
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '4XX':
           description: There is an error in the input, should not be retried
           content:
@@ -81,11 +87,13 @@ components:
           type: integer
     OrderInfo:
       type: object
-      required: [orderId, productId, quantity]
+      required: [orderId, productId, productName, quantity]
       properties:
         orderId:
           type: string
         productId:
+          type: string
+        productName:
           type: string
         quantity:
           type: integer

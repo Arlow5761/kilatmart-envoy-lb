@@ -24,6 +24,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductInfo'
+        '409':
+          description: Request is a duplicate
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '4XX':
           description: There is an error in the input, should not be retried
           content:
@@ -114,19 +120,27 @@ components:
   schemas:
     NewProduct:
       type: object
-      required: [dedupId, stockCount]
+      required: [dedupId, name, description, stock]
       properties:
         dedupId:
           type: string
-        stockCount:
+        name:
+          type: string
+        description:
+          type: string
+        stock:
           type: integer
     ProductInfo:
       type: object
-      required: [productId, stockCount]
+      required: [productId, name, description stock]
       properties:
         productId:
           type: string
-        stockCount:
+        name:
+          type: string
+        description:
+          type: string
+        stock:
           type: integer
     StockDelta:
       type: object

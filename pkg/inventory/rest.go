@@ -20,8 +20,10 @@ import (
 
 // NewProduct defines model for NewProduct.
 type NewProduct struct {
-	DedupId    string `json:"dedupId"`
-	StockCount int    `json:"stockCount"`
+	DedupId     string `json:"dedupId"`
+	Description string `json:"description"`
+	Name        string `json:"name"`
+	Stock       int    `json:"stock"`
 }
 
 // Problem defines model for Problem.
@@ -32,8 +34,10 @@ type Problem struct {
 
 // ProductInfo defines model for ProductInfo.
 type ProductInfo struct {
-	ProductId  string `json:"productId"`
-	StockCount int    `json:"stockCount"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+	ProductId   string  `json:"productId"`
+	Stock       *int    `json:"stock,omitempty"`
 }
 
 // StockDelta defines model for StockDelta.
@@ -165,18 +169,19 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"ZW2kDYYOjLCmab4PAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
