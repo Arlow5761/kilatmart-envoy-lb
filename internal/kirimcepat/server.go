@@ -1,0 +1,5 @@
+package kirimcepat
+
+func Initialize() {
+
+}
