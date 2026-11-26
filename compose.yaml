@@ -1,11 +1,7 @@
 services:
   orders:
   inventory:
-  billing:
-  analytics:
-  kirimcepat:
 
 networks:
   public:
   kilatmart:
-  kirimcepat:
