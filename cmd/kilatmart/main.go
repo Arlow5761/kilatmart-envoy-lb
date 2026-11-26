@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Arlow5761/kilatmart-envoy-lb/internal/billing"
+	"github.com/Arlow5761/kilatmart-envoy-lb/internal/inventory"
 	"github.com/Arlow5761/kilatmart-envoy-lb/internal/orders"
 )
 
@@ -21,8 +21,8 @@ func main() {
 	}
 
 	switch role {
-	case "billing":
-		billing.Initialize()
+	case "inventory":
+		inventory.Initialize()
 	case "orders":
 		orders.Initialize()
 	default:
