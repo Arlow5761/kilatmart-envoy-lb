@@ -1,0 +1,146 @@
+openapi: 3.2.0
+
+info:
+  title: Inventory API
+  summary: Mock API for Kilatmart's Inventory Service
+  version: 1.0.0
+
+paths:
+  /products:
+    post:
+      operationId: newProduct
+      summary: Add a new product
+      requestBody:
+        description: Details of the product to be added
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProduct"
+      responses:
+        '200':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductInfo'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /products/{productId}:
+    parameters:
+      - in: path
+        name: productId
+        description: Id of the product
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getProduct
+      summary: Get product details for a single product
+      responses:
+        '200':
+          description: Product details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductInfo'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /products/{productId}/stock:
+    parameters:
+      - in: path
+        name: productId
+        description: Id of the product
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: updateProductStock
+      summary: Update stock count for a single product
+      requestBody:
+        description: The stock difference to be updated
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockDelta'
+      responses:
+        '200':
+          description: Product stock updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductInfo'
+        '409':
+          description: Updating stock would result in inconsistent server state (negative stock)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  schemas:
+    NewProduct:
+      type: object
+      required: [dedupId, stockCount]
+      properties:
+        dedupId:
+          type: string
+        stockCount:
+          type: integer
+    ProductInfo:
+      type: object
+      required: [productId, stockCount]
+      properties:
+        productId:
+          type: string
+        stockCount:
+          type: integer
+    StockDelta:
+      type: object
+      required: [dedupId, stockDelta]
+      properties:
+        dedupId:
+          type: string
+        stockDelta:
+          type: integer
+    Problem:
+      type: object
+      required: [status, title]
+      properties:
+        status:
+          type: integer
+        title:
+          type: string

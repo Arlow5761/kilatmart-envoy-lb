@@ -1,0 +1,99 @@
+openapi: 3.2.0
+
+info:
+  title: Orders API
+  summary: Mock API for Kilatmart's Orders Service
+  version: 1.0.0
+
+paths:
+  /orders:
+    post:
+      operationId: newOrder
+      summary: Add a new order
+      requestBody:
+        description: Details of the order to be added
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewOrder"
+      responses:
+        '200':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInfo'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /orders/{orderId}:
+    parameters:
+      - in: path
+        name: orderId
+        description: Id of the order
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getOrder
+      summary: Get order details for a single order
+      responses:
+        '200':
+          description: Order details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInfo'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  schemas:
+    NewOrder:
+      type: object
+      required: [dedupId, productId, quantity]
+      properties:
+        dedupId:
+          type: string
+        productId:
+          type: string
+        quantity:
+          type: integer
+    OrderInfo:
+      type: object
+      required: [orderId, productId, quantity]
+      properties:
+        orderId:
+          type: string
+        productId:
+          type: string
+        quantity:
+          type: integer
+    Problem:
+      type: object
+      required: [status, title]
+      properties:
+        status:
+          type: integer
+        title:
+          type: string
