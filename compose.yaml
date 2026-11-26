@@ -1,7 +1,27 @@
 services:
-  orders:
-  inventory:
 
-networks:
-  public:
-  kilatmart:
+  ordersdb:
+    image: docker.io/postgres:19-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${ORDERS_DB_USER:-orders_service}
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:-password}
+      POSTGRES_DB: ${ORDERS_DB_DATABASE:-orders}
+    volumes:
+      - ordersdbdata:/var/lib/postgresql
+      - ./config/init-orders-table.sql:/docker-entrypoint-initdb.d/init-orders-table.sql
+
+  inventorydb:
+    image: docker.io/postgres:19-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${INVENTORY_DB_USER:-inventory_service}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-password}
+      POSTGRES_DB: ${INVENTORY_DB_DATABASE:-inventory}
+    volumes:
+      - inventorydbdata:/var/lib/postgresql
+      - ./config/init-products-table.sql:/docker-entrypoint-initdb.d/init-products-table.sql
+
+volumes:
+  ordersdbdata:
+  inventorydbdata:
