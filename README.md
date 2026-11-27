@@ -1,1 +1,49 @@
 # Kilatmart Envoy Load Balancer Demo
+
+One orders service talks to two inventory replicas through Envoy, which load
+balances (round robin + health checks), retries 5xx/connection failures on the
+other replica, and enforces timeouts (2s per try, 10s total).
+
+```
+client -> orders :8080 -> envoy :8081 -> inventory1 / inventory2 -> inventorydb
+             |
+          ordersdb
+```
+
+## Running
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+Schemas are applied only when a database volume is first created. After a
+schema change, recreate them with `docker compose down -v`.
+
+```sh
+# create a product (through envoy)
+curl -H 'Content-Type: application/json' localhost:8081/products \
+  -d '{"dedupId":"'$(uuidgen)'","name":"widget","description":"","stock":10}'
+
+# place an order
+curl -H 'Content-Type: application/json' localhost:8080/orders \
+  -d '{"dedupId":"'$(uuidgen)'","productId":"<id>","quantity":2}'
+```
+
+Envoy's admin UI is on `localhost:9901` (`/clusters` shows host health).
+
+## How orders stay consistent
+
+Placing an order is a two-phase commit, with the orders service as
+coordinator and inventory reservations as the prepared state:
+
+1. Record the order as `prepare` (with its `dedupId`).
+2. Reserve stock → on success record `commit`, on rejection record `aborting`.
+3. Commit (or abort) the reservation → record `placed` (or `aborted`).
+
+Every decision is persisted before it is sent, and every inventory call is
+idempotent, so Envoy retries and repeated attempts are safe. A failed request
+returns 5xx; retrying with the same `dedupId` resumes the same order. A
+background reconciler finishes `commit`/`aborting` orders and aborts `prepare`
+orders stuck for more than 30s. Aborted reservations are kept as tombstones so
+a delayed reserve can't take stock afterwards.
