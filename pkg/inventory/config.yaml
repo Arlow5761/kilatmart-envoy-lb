@@ -4,5 +4,6 @@ output: rest.go
 generate:
   client: true
   models: true
+  embedded-spec: true
   strict-server: true
   std-http-server: true
