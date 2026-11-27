@@ -5,6 +5,14 @@ CREATE TABLE products (
     stock INT NOT NULL
 );
 
+CREATE TABLE reservations {
+    order_id TEXT NOT NULL,
+    product_id TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+    quantity INT NOT NULL,
+    PRIMARY KEY (order_id, product_id)
+}
+
 CREATE TABLE dedup (
-    dedup_key TEXT PRIMARY KEY
+    key UUID PRIMARY KEY,
+    ref UUID NULLABLE
 );
