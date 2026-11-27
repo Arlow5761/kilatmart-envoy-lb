@@ -108,6 +108,19 @@ def envoy_hosts():
     return {stats.get("hostname", addr): stats for addr, stats in by_addr.items()}
 
 
+def envoy_stats(prefix="cluster.inventory."):
+    """Integer counters and gauges from Envoy's /stats, without the prefix."""
+    url = f"{ENVOY_ADMIN_URL}/stats?filter=^{prefix.replace('.', chr(92) + '.')}"
+    with urllib.request.urlopen(url, timeout=2) as resp:
+        lines = resp.read().decode().splitlines()
+    stats = {}
+    for line in lines:
+        name, _, value = line.partition(": ")
+        if value.strip().lstrip("-").isdigit():
+            stats[name[len(prefix):]] = int(value)
+    return stats
+
+
 def envoy_hosts_healthy():
     hosts = envoy_hosts()
     return len(hosts) == 2 and all(h.get("health_flags") == "healthy" for h in hosts.values())

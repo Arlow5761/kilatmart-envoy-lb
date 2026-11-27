@@ -23,7 +23,7 @@ import argparse
 import time
 import uuid
 
-from scenario import REPLICAS, Load, Monitor, Report, percentile
+from scenario import REPLICAS, Load, Monitor, PhaseStats, Report, percentile
 from stack import ENV, ROOT, check_consistency, create_product, finish, http, log, prepare_stack, use_overlay
 
 PHASES = ("baseline", "degraded", "restored")
@@ -39,6 +39,26 @@ PROFILES = {
     # Connections stay open but no data comes back.
     "blackhole": [{"type": "timeout", "attributes": {"timeout": 0}}],
 }
+
+
+# What Envoy should do: a slow replica is left alone; one that stops answering
+# within the 2s per-try timeout is retried around and ejected.
+COMMON_EXPECTATIONS = [
+    ("baseline", "upstream_rq_retry", "==", 0),
+    (None, "upstream_rq_retry_limit_exceeded", "==", 0),
+    (None, "upstream_rq_retry_overflow", "==", 0),
+]
+LEFT_ALONE = [
+    ("degraded", "upstream_rq_retry", "==", 0),
+    ("degraded", "upstream_rq_per_try_timeout", "==", 0),
+    ("degraded", "outlier_detection.ejections_enforced_total", "==", 0),
+]
+ROUTED_AROUND = [
+    ("degraded", "upstream_rq_per_try_timeout", ">", 0),
+    ("degraded", "upstream_rq_retry", ">", 0),
+    ("degraded", "outlier_detection.ejections_enforced_total", ">", 0),
+]
+EXPECTATIONS = {"slow": LEFT_ALONE, "timeout": ROUTED_AROUND, "blackhole": ROUTED_AROUND, "jittery": []}
 
 
 def describe(toxics):
@@ -95,8 +115,11 @@ def main():
     args = p.parse_args()
 
     toxics = PROFILES[args.profile]
+    expectations = COMMON_EXPECTATIONS + EXPECTATIONS[args.profile]
     if args.latency is not None:
         toxics = [{"type": "latency", "attributes": {"latency": args.latency, "jitter": args.jitter}}]
+        worst = args.latency + args.jitter
+        expectations = COMMON_EXPECTATIONS + (LEFT_ALONE if worst < 1500 else ROUTED_AROUND if args.latency > 2500 else [])
 
     write_envoy_config()
     use_overlay(OVERLAY / "compose.yaml")
@@ -109,6 +132,8 @@ def main():
 
     load = Load(product, "dt-" + uuid.uuid4().hex[:6], args.rate, args.workers, "baseline")
     monitor = Monitor(load)
+    stats = PhaseStats()
+    stats.begin("baseline")
     log(f"=== baseline: {args.rate:g} orders/s, request ids {load.run_id}-<phase>-<n>")
     load.start()
     monitor.start()
@@ -116,6 +141,7 @@ def main():
         time.sleep(args.baseline)
         load.phase = "degraded"
         time.sleep(0.3)  # let in-flight baseline orders finish so they aren't mislabelled
+        stats.begin("degraded")
         log(f"=== degraded: {describe(toxics)} on {args.victim}'s link")
         proxy.apply(toxics)
         time.sleep(args.degraded)
@@ -123,17 +149,20 @@ def main():
         load.phase = "restored"
         log("=== restored: toxics removed")
         proxy.clear()
+        stats.begin("restored")
     try:
         time.sleep(args.restored)
     finally:
         log("stopping load, waiting for in-flight orders")
         load.stop()
         monitor.stop()
+        stats.end()
 
     report = Report(load)
     report.print_phases(PHASES)
     report.print_replica_latency(PHASES)
     report.print_traces("degraded", args.traces)
+    stats.print()
     print()
 
     problems = []
@@ -144,6 +173,7 @@ def main():
     restored = percentile([r["ms"] for r in report.by_phase["restored"]], .5)
     if restored > max(3 * base, base + 50):
         problems.append(f"latency did not recover: p50 {restored:.0f}ms vs baseline {base:.0f}ms")
+    problems += stats.check(expectations)
     problems += check_consistency(product, stock)
     finish(problems)
 

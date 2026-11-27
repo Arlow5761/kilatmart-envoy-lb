@@ -22,10 +22,29 @@ import argparse
 import time
 import uuid
 
-from scenario import REPLICAS, Load, Monitor, Report
+from scenario import REPLICAS, Load, Monitor, PhaseStats, Report
 from stack import check_consistency, compose, create_product, finish, log, prepare_stack
 
 PHASES = ("steady", "outage", "recovery")
+
+COMMON_EXPECTATIONS = [
+    ("steady", "upstream_rq_retry", "==", 0),
+    (None, "upstream_rq_retry_limit_exceeded", "==", 0),
+    (None, "upstream_rq_retry_overflow", "==", 0),
+]
+EXPECTATIONS = {
+    "kill": [
+        ("outage", "upstream_cx_connect_fail", ">", 0),
+        ("outage", "upstream_rq_retry", ">", 0),
+        ("outage", "outlier_detection.ejections_enforced_total", ">", 0),
+    ],
+    "pause": [
+        ("outage", "upstream_rq_per_try_timeout", ">", 0),
+        ("outage", "upstream_rq_retry", ">", 0),
+        ("outage", "outlier_detection.ejections_enforced_total", ">", 0),
+    ],
+    "stop": [],
+}
 
 
 def take_down(victim, mode):
@@ -67,15 +86,19 @@ def main():
 
     load = Load(product, "ft-" + uuid.uuid4().hex[:6], args.rate, args.workers, "steady")
     monitor = Monitor(load)
+    stats = PhaseStats()
+    stats.begin("steady")
     log(f"=== steady: {args.rate:g} orders/s, request ids {load.run_id}-<phase>-<n>")
     load.start()
     monitor.start()
     try:
         time.sleep(args.steady)
         load.phase = "outage"
+        stats.begin("outage")
         take_down(args.victim, args.mode)
         time.sleep(args.outage)
         load.phase = "recovery"
+        stats.begin("recovery")
         bring_back(args.victim, args.mode)
         time.sleep(args.recovery)
     finally:
@@ -84,10 +107,12 @@ def main():
         log("stopping load, waiting for in-flight orders")
         load.stop()
         monitor.stop()
+        stats.end()
 
     report = Report(load)
     report.print_phases(PHASES)
     report.print_traces("outage", args.traces)
+    stats.print()
     print()
 
     problems = []
@@ -98,6 +123,9 @@ def main():
         problems.append(f"envoy never marked {args.victim} unhealthy")
     if report.calls("recovery")[args.victim] == 0:
         problems.append(f"{args.victim} served no traffic after recovery")
+    problems += stats.check(COMMON_EXPECTATIONS + EXPECTATIONS[args.mode])
+    if stats.gauge_at_end("recovery", "membership_healthy") != 2:
+        problems.append("envoy did not end with both replicas healthy")
     problems += check_consistency(product, stock)
     finish(problems)
 

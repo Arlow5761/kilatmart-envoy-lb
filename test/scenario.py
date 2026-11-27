@@ -6,7 +6,7 @@ import uuid
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from stack import ORDERS_URL, envoy_hosts, http, json_logs, log
+from stack import ORDERS_URL, envoy_hosts, envoy_stats, http, json_logs, log
 
 REPLICAS = ("inventory1", "inventory2")
 
@@ -200,3 +200,68 @@ class Report:
                               f"status={s['status']} {s['duration_ms']}ms{note}")
                     else:
                         print(f"         attempt {i}: reached no replica (connect failure or timeout)")
+
+
+class PhaseStats:
+    """Snapshots Envoy's /stats at each phase change to report per-phase deltas."""
+
+    COUNTERS = (
+        "upstream_rq_total",
+        "upstream_rq_retry",
+        "upstream_rq_retry_success",
+        "upstream_rq_retry_limit_exceeded",
+        "upstream_rq_retry_overflow",
+        "upstream_rq_per_try_timeout",
+        "upstream_rq_timeout",
+        "upstream_cx_connect_fail",
+        "upstream_cx_none_healthy",
+        "health_check.failure",
+        "outlier_detection.ejections_enforced_total",
+        "outlier_detection.ejections_overflow",
+        "lb_healthy_panic",
+    )
+    GAUGES = ("membership_healthy", "outlier_detection.ejections_active")
+
+    def __init__(self):
+        self.order = []
+        self.snapshots = {}
+
+    def begin(self, phase):
+        self.snapshots[phase] = envoy_stats()
+        self.order.append(phase)
+
+    def end(self):
+        self.snapshots["_end"] = envoy_stats()
+
+    def _after(self, phase):
+        i = self.order.index(phase)
+        return self.snapshots[self.order[i + 1] if i + 1 < len(self.order) else "_end"]
+
+    def delta(self, phase, name):
+        return self._after(phase).get(name, 0) - self.snapshots[phase].get(name, 0)
+
+    def gauge_at_end(self, phase, name):
+        return self._after(phase).get(name, 0)
+
+    def total(self, name):
+        return sum(self.delta(p, name) for p in self.order)
+
+    def print(self):
+        print()
+        print(f"{'envoy /stats (cluster.inventory)':<46}" + "".join(f"{p:>10}" for p in self.order))
+        for name in self.COUNTERS:
+            print(f"{name:<46}" + "".join(f"{self.delta(p, name):>10}" for p in self.order))
+        for name in self.GAUGES:
+            print(f"{name + ' (at end)':<46}" + "".join(f"{self.gauge_at_end(p, name):>10}" for p in self.order))
+        print("(counters are increases during each phase)")
+
+    def check(self, expectations):
+        """expectations: (phase or None for all, stat, op, value) tuples."""
+        ops = {"==": lambda a, b: a == b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b}
+        problems = []
+        for phase, name, op, value in expectations:
+            actual = self.total(name) if phase is None else self.delta(phase, name)
+            if not ops[op](actual, value):
+                where = "overall" if phase is None else f"during {phase}"
+                problems.append(f"envoy {name} {where} was {actual}, expected {op} {value}")
+        return problems
