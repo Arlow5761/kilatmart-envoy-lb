@@ -36,7 +36,7 @@ func Handler(spec *openapi3.T, api http.Handler) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(http.StatusOK)
 	})
 	mux.Handle("/", middleware.OapiRequestValidator(spec)(api))
 	return mux

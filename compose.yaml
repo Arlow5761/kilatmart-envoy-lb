@@ -1,3 +1,20 @@
+x-inventory: &inventory
+  build: .
+  image: kilatmart-envoy-lb
+  command: ["inventory"]
+  restart: unless-stopped
+  environment:
+    INVENTORY_SERVICE_PORT: "8080"
+    INVENTORY_DB_URI: postgres://${INVENTORY_DB_USER:-inventory_service}:${INVENTORY_DB_PASSWORD:-password}@inventorydb:5432/${INVENTORY_DB_DATABASE:-inventory}
+  healthcheck:
+    test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+    interval: 5s
+    timeout: 2s
+    retries: 5
+  depends_on:
+    inventorydb:
+      condition: service_healthy
+
 services:
 
   ordersdb:
@@ -7,9 +24,14 @@ services:
       POSTGRES_USER: ${ORDERS_DB_USER:-orders_service}
       POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:-password}
       POSTGRES_DB: ${ORDERS_DB_DATABASE:-orders}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
     volumes:
       - ordersdbdata:/var/lib/postgresql
-      - ./config/init-orders-table.sql:/docker-entrypoint-initdb.d/init-orders-table.sql
+      - ./config/init-orders-table.sql:/docker-entrypoint-initdb.d/init-orders-table.sql:ro
 
   inventorydb:
     image: docker.io/postgres:19-alpine
@@ -18,9 +40,47 @@ services:
       POSTGRES_USER: ${INVENTORY_DB_USER:-inventory_service}
       POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:-password}
       POSTGRES_DB: ${INVENTORY_DB_DATABASE:-inventory}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
     volumes:
       - inventorydbdata:/var/lib/postgresql
-      - ./config/init-products-table.sql:/docker-entrypoint-initdb.d/init-products-table.sql
+      - ./config/init-products-table.sql:/docker-entrypoint-initdb.d/init-products-table.sql:ro
+
+  inventory1: *inventory
+  inventory2: *inventory
+
+  envoy:
+    image: docker.io/envoyproxy/envoy:v1.36-latest
+    restart: unless-stopped
+    volumes:
+      - ./config/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "${INVENTORY_PORT:-8081}:8080"
+      - "${ENVOY_ADMIN_PORT:-9901}:9901"
+    depends_on:
+      - inventory1
+      - inventory2
+
+  orders:
+    image: kilatmart-envoy-lb
+    command: ["orders"]
+    restart: unless-stopped
+    environment:
+      ORDERS_SERVICE_PORT: "8080"
+      ORDERS_DB_URI: postgres://${ORDERS_DB_USER:-orders_service}:${ORDERS_DB_PASSWORD:-password}@ordersdb:5432/${ORDERS_DB_DATABASE:-orders}
+      INVENTORY_SERVICE_URI: http://envoy:8080
+    ports:
+      - "${ORDERS_PORT:-8080}:8080"
+    depends_on:
+      ordersdb:
+        condition: service_healthy
+      inventory1:
+        condition: service_started
+      envoy:
+        condition: service_started
 
 volumes:
   ordersdbdata:
