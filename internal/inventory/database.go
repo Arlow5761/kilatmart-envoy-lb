@@ -38,10 +38,17 @@ var DBErrNotFound = errors.New("item not found")
 var DBErrInvalidStock = errors.New("invalid stock")
 var DBErrInvalidID = errors.New("invalid id")
 var DBErrConflict = errors.New("conflicting request")
+var DBErrAborted = errors.New("reservation already aborted")
+var DBErrCommitted = errors.New("reservation already committed")
 
 func isInvalidUUID(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "22P02"
+}
+
+func isCheckViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23514"
 }
 
 func (db *Database) Begin(ctx context.Context) (*Transaction, error) {
@@ -61,8 +68,7 @@ func (tx *Transaction) Commit() error {
 	return tx.tx.Commit(tx.ctx)
 }
 
-// Abort rolls back the transaction. It is safe to call after Commit, in which
-// case it does nothing.
+// Abort is a no-op after Commit.
 func (tx *Transaction) Abort() error {
 	err := tx.tx.Rollback(tx.ctx)
 	if errors.Is(err, pgx.ErrTxClosed) {
@@ -148,17 +154,18 @@ func (tx *Transaction) MutateProductStock(id string, delta int) (Product, error)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
 			return Product{}, DBErrNotFound
+		} else if isCheckViolation(err) {
+			return Product{}, DBErrInvalidStock
 		} else {
 			return Product{}, err
 		}
 	}
 
-	// The UPDATE above holds the row lock on the product, and reservations
-	// also take that lock, so this sum cannot change under us.
+	// Safe without extra locking: the UPDATE holds the product row lock.
 	const reservedQuery = `
 		SELECT COALESCE(SUM(quantity), 0)
 		FROM reservations
-		WHERE product_id = $1
+		WHERE product_id = $1 AND status = 'reserved'
 	`
 
 	var reserved int
@@ -174,8 +181,9 @@ func (tx *Transaction) MutateProductStock(id string, delta int) (Product, error)
 	return product, nil
 }
 
-func (tx *Transaction) ReserveProduct(productId string, orderId string, quantity int) (Reservation, error) {
-	const lockQuery = `
+// lockProduct serializes reservation operations per product.
+func (tx *Transaction) lockProduct(productId string) error {
+	const query = `
 		SELECT 1
 		FROM products
 		WHERE id = $1
@@ -183,30 +191,38 @@ func (tx *Transaction) ReserveProduct(productId string, orderId string, quantity
 	`
 
 	var exists int
-	err := tx.tx.QueryRow(tx.ctx, lockQuery, productId).Scan(&exists)
+	err := tx.tx.QueryRow(tx.ctx, query, productId).Scan(&exists)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
-			return Reservation{}, DBErrNotFound
+			return DBErrNotFound
 		}
+		return err
+	}
+
+	return nil
+}
+
+func (tx *Transaction) ReserveProduct(productId string, orderId string, quantity int) (Reservation, error) {
+	if err := tx.lockProduct(productId); err != nil {
 		return Reservation{}, err
 	}
 
-	// A reservation for this order/product pair may already exist (e.g. a
-	// retried request). Inserting again would violate the primary key and
-	// poison the transaction, so check first; the product row lock above
-	// serializes concurrent reservations for this product.
+	// Retried requests find their existing reservation.
 	const existingQuery = `
-		SELECT order_id, product_id, quantity
+		SELECT order_id, product_id, quantity, status
 		FROM reservations
 		WHERE order_id = $1 AND product_id = $2
 	`
 
 	var existing Reservation
-	err = tx.tx.
+	var status string
+	err := tx.tx.
 		QueryRow(tx.ctx, existingQuery, orderId, productId).
-		Scan(&existing.orderId, &existing.productId, &existing.quantity)
+		Scan(&existing.orderId, &existing.productId, &existing.quantity, &status)
 	if err == nil {
-		if existing.quantity != quantity {
+		if status == "aborted" {
+			return Reservation{}, DBErrAborted
+		} else if existing.quantity != quantity {
 			return Reservation{}, DBErrConflict
 		}
 		return existing, nil
@@ -222,7 +238,8 @@ func (tx *Transaction) ReserveProduct(productId string, orderId string, quantity
 		FROM products p
 		WHERE p.id = $2::uuid
 		  AND p.stock >= $3::int + COALESCE(
-			(SELECT SUM(r.quantity) FROM reservations r WHERE r.product_id = $2),
+			(SELECT SUM(r.quantity) FROM reservations r
+			 WHERE r.product_id = $2::uuid AND r.status = 'reserved'),
 			0
 		  )
 		RETURNING order_id, product_id, quantity
@@ -238,37 +255,53 @@ func (tx *Transaction) ReserveProduct(productId string, orderId string, quantity
 		)
 
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return Reservation{}, DBErrNotFound
-		} else if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return Reservation{}, DBErrInvalidStock
-		} else {
-			return Reservation{}, err
 		}
+		return Reservation{}, err
 	}
 
 	return reservation, nil
 }
 
 func (tx *Transaction) CommitReservation(productId string, orderId string) (Product, error) {
-	const reservationsQuery = `
-		DELETE FROM reservations
+	if err := tx.lockProduct(productId); err != nil {
+		return Product{}, err
+	}
+
+	const reservationQuery = `
+		SELECT quantity, status
+		FROM reservations
 		WHERE order_id = $1 AND product_id = $2
-		RETURNING quantity
 	`
 
 	var quantity int
+	var status string
 	err := tx.tx.
-		QueryRow(tx.ctx, reservationsQuery, orderId, productId).
-		Scan(&quantity)
-
+		QueryRow(tx.ctx, reservationQuery, orderId, productId).
+		Scan(&quantity, &status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
 			return Product{}, DBErrNotFound
-		} else {
-			return Product{}, err
 		}
+		return Product{}, err
+	}
+
+	switch status {
+	case "aborted":
+		return Product{}, DBErrAborted
+	case "committed":
+		return tx.GetProduct(productId)
+	}
+
+	const markQuery = `
+		UPDATE reservations
+		SET status = 'committed'
+		WHERE order_id = $1 AND product_id = $2
+	`
+
+	if _, err := tx.tx.Exec(tx.ctx, markQuery, orderId, productId); err != nil {
+		return Product{}, err
 	}
 
 	const productsQuery = `
@@ -287,38 +320,40 @@ func (tx *Transaction) CommitReservation(productId string, orderId string) (Prod
 			&product.description,
 			&product.stock,
 		)
-
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
-			return Product{}, DBErrNotFound
-		} else {
-			return Product{}, err
+		if isCheckViolation(err) {
+			return Product{}, DBErrInvalidStock
 		}
-	}
-
-	if product.stock < 0 {
-		return Product{}, DBErrInvalidStock
+		return Product{}, err
 	}
 
 	return product, nil
 }
 
 func (tx *Transaction) AbortReservation(productId string, orderId string) error {
-	const query = `
-		DELETE FROM reservations
-		WHERE order_id = $1 AND product_id = $2
-	`
-
-	tag, err := tx.tx.Exec(tx.ctx, query, orderId, productId)
-	if err != nil {
-		if isInvalidUUID(err) {
-			return DBErrNotFound
-		}
+	if err := tx.lockProduct(productId); err != nil {
 		return err
 	}
 
-	if tag.RowsAffected() < 1 {
-		return DBErrNotFound
+	// The tombstone stops a delayed reserve from taking stock later.
+	const query = `
+		INSERT INTO reservations (order_id, product_id, quantity, status)
+		VALUES ($1, $2, 0, 'aborted')
+		ON CONFLICT (order_id, product_id) DO UPDATE
+		SET status = 'aborted'
+		WHERE reservations.status <> 'committed'
+		RETURNING status
+	`
+
+	var status string
+	err := tx.tx.QueryRow(tx.ctx, query, orderId, productId).Scan(&status)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return DBErrCommitted
+		} else if isInvalidUUID(err) {
+			return DBErrNotFound
+		}
+		return err
 	}
 
 	return nil
@@ -356,7 +391,6 @@ func (tx *Transaction) Deduplicate(key string, ref string) error {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			// A concurrent request with the same dedup key won the race.
 			return DBErrConflict
 		} else if isInvalidUUID(err) {
 			return DBErrInvalidID

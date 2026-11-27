@@ -21,7 +21,7 @@ type BackingStoreTx interface {
 	GetDuplicate(key string) (string, error)
 	Deduplicate(key string, ref string) error
 	Commit() error
-	// Abort rolls back the transaction. It must be a no-op after Commit.
+	// Abort must be a no-op after Commit.
 	Abort() error
 }
 
@@ -156,8 +156,7 @@ func (s *Server) UpdateProductStock(ctx context.Context, request inventory.Updat
 
 	if err := tx.Deduplicate(request.Body.DedupId, product.ID()); err != nil {
 		if errors.Is(err, DBErrConflict) {
-			// Another request with this dedup id committed first; a retry
-			// will return its result.
+			// Lost a race on the dedup id; a retry returns the winner's result.
 			return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{Body: retryableError, StatusCode: 503}, nil
 		}
 		return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{Body: internalError, StatusCode: 500}, nil
@@ -191,6 +190,8 @@ func (s *Server) ReserveProduct(ctx context.Context, request inventory.ReservePr
 			return inventory.ReserveProduct409ApplicationProblemPlusJSONResponse(problem(409, "not enough stock")), nil
 		} else if errors.Is(err, DBErrConflict) {
 			return inventory.ReserveProduct409ApplicationProblemPlusJSONResponse(problem(409, "order already has a different reservation for this product")), nil
+		} else if errors.Is(err, DBErrAborted) {
+			return inventory.ReserveProduct409ApplicationProblemPlusJSONResponse(problem(409, "reservation was aborted")), nil
 		}
 		return inventory.ReserveProduct5XXApplicationProblemPlusJSONResponse{Body: internalError, StatusCode: 500}, nil
 	}
@@ -216,7 +217,9 @@ func (s *Server) CommitReservation(ctx context.Context, request inventory.Commit
 	product, err := tx.CommitReservation(request.ProductId, request.OrderId)
 	if err != nil {
 		if errors.Is(err, DBErrNotFound) {
-			return inventory.CommitReservation4XXApplicationProblemPlusJSONResponse{Body: problem(404, "product/reservation not found"), StatusCode: 404}, nil
+			return inventory.CommitReservation404ApplicationProblemPlusJSONResponse(problem(404, "product/reservation not found")), nil
+		} else if errors.Is(err, DBErrAborted) {
+			return inventory.CommitReservation409ApplicationProblemPlusJSONResponse(problem(409, "reservation was aborted")), nil
 		}
 		return inventory.CommitReservation5XXApplicationProblemPlusJSONResponse{Body: internalError, StatusCode: 500}, nil
 	}
@@ -238,7 +241,9 @@ func (s *Server) AbortReservation(ctx context.Context, request inventory.AbortRe
 	err = tx.AbortReservation(request.ProductId, request.OrderId)
 	if err != nil {
 		if errors.Is(err, DBErrNotFound) {
-			return inventory.AbortReservation404ApplicationProblemPlusJSONResponse(problem(404, "reservation not found")), nil
+			return inventory.AbortReservation404ApplicationProblemPlusJSONResponse(problem(404, "product not found")), nil
+		} else if errors.Is(err, DBErrCommitted) {
+			return inventory.AbortReservation409ApplicationProblemPlusJSONResponse(problem(409, "reservation was already committed")), nil
 		}
 		return inventory.AbortReservation5XXApplicationProblemPlusJSONResponse{Body: internalError, StatusCode: 500}, nil
 	}

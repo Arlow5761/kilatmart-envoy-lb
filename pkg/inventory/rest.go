@@ -31,7 +31,6 @@ type NewProduct struct {
 
 // NewReservation defines model for NewReservation.
 type NewReservation struct {
-	DedupId  string `json:"dedupId"`
 	OrderId  string `json:"orderId"`
 	Quantity int    `json:"quantity"`
 }
@@ -167,22 +166,30 @@ type ClientInterface interface {
 
 	// AbortReservation Aborts a product reservation
 	//
+	// Idempotent. Aborting a reservation that does not exist yet records the abort, so a delayed reserve request for the same order is rejected.
+	//
 	// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
 	AbortReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CommitReservation Commits a product reservation into the main stock
 	//
+	// Idempotent. Committing an already committed reservation returns the product.
+	//
 	// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
 	CommitReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReserveProductWithBody Reseves a product's stock
+	// ReserveProductWithBody Reserves a product's stock
+	//
+	// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
 	ReserveProductWithBody(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReserveProduct Reseves a product's stock
+	// ReserveProduct Reserves a product's stock
+	//
+	// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -255,6 +262,8 @@ func (c *Client) GetProduct(ctx context.Context, productId string, reqEditors ..
 
 // AbortReservation Aborts a product reservation
 //
+// Idempotent. Aborting a reservation that does not exist yet records the abort, so a delayed reserve request for the same order is rejected.
+//
 // Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
 func (c *Client) AbortReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAbortReservationRequest(c.Server, productId, orderId)
@@ -270,6 +279,8 @@ func (c *Client) AbortReservation(ctx context.Context, productId string, orderId
 
 // CommitReservation Commits a product reservation into the main stock
 //
+// Idempotent. Committing an already committed reservation returns the product.
+//
 // Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
 func (c *Client) CommitReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCommitReservationRequest(c.Server, productId, orderId)
@@ -283,7 +294,9 @@ func (c *Client) CommitReservation(ctx context.Context, productId string, orderI
 	return c.Client.Do(req)
 }
 
-// ReserveProductWithBody Reseves a product's stock
+// ReserveProductWithBody Reserves a product's stock
+//
+// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 //
 // Takes any type of body and a specified content type.
 //
@@ -300,7 +313,9 @@ func (c *Client) ReserveProductWithBody(ctx context.Context, productId string, c
 	return c.Client.Do(req)
 }
 
-// ReserveProduct Reseves a product's stock
+// ReserveProduct Reserves a product's stock
+//
+// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -668,6 +683,8 @@ type ClientWithResponsesInterface interface {
 
 	// AbortReservationWithResponse Aborts a product reservation
 	//
+	// Idempotent. Aborting a reservation that does not exist yet records the abort, so a delayed reserve request for the same order is rejected.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
@@ -675,19 +692,25 @@ type ClientWithResponsesInterface interface {
 
 	// CommitReservationWithResponse Commits a product reservation into the main stock
 	//
+	// Idempotent. Committing an already committed reservation returns the product.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
 	CommitReservationWithResponse(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*CommitReservationResponse, error)
 
-	// ReserveProductWithBodyWithResponse Reseves a product's stock
+	// ReserveProductWithBodyWithResponse Reserves a product's stock
+	//
+	// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
 	ReserveProductWithBodyWithResponse(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReserveProductResponse, error)
 
-	// ReserveProductWithResponse Reseves a product's stock
+	// ReserveProductWithResponse Reserves a product's stock
+	//
+	// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -831,6 +854,8 @@ type AbortReservationResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
 	ApplicationproblemJSON4XX *Problem
 	// ApplicationproblemJSON5XX the response for an HTTP 5XX `application/problem+json` response
@@ -840,6 +865,11 @@ type AbortReservationResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AbortReservationResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AbortReservationResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON4XX returns the response for an HTTP 4XX `application/problem+json` response
@@ -886,6 +916,10 @@ type CommitReservationResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *ProductInfo
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
 	ApplicationproblemJSON4XX *Problem
 	// ApplicationproblemJSON5XX the response for an HTTP 5XX `application/problem+json` response
@@ -895,6 +929,16 @@ type CommitReservationResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r CommitReservationResponse) GetJSON200() *ProductInfo {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CommitReservationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CommitReservationResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON4XX returns the response for an HTTP 4XX `application/problem+json` response
@@ -1101,6 +1145,8 @@ func (c *ClientWithResponses) GetProductWithResponse(ctx context.Context, produc
 
 // AbortReservationWithResponse Aborts a product reservation
 //
+// Idempotent. Aborting a reservation that does not exist yet records the abort, so a delayed reserve request for the same order is rejected.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
@@ -1114,6 +1160,8 @@ func (c *ClientWithResponses) AbortReservationWithResponse(ctx context.Context, 
 
 // CommitReservationWithResponse Commits a product reservation into the main stock
 //
+// Idempotent. Committing an already committed reservation returns the product.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
@@ -1125,7 +1173,9 @@ func (c *ClientWithResponses) CommitReservationWithResponse(ctx context.Context,
 	return ParseCommitReservationResponse(rsp)
 }
 
-// ReserveProductWithBodyWithResponse Reseves a product's stock
+// ReserveProductWithBodyWithResponse Reserves a product's stock
+//
+// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1138,7 +1188,9 @@ func (c *ClientWithResponses) ReserveProductWithBodyWithResponse(ctx context.Con
 	return ParseReserveProductResponse(rsp)
 }
 
-// ReserveProductWithResponse Reseves a product's stock
+// ReserveProductWithResponse Reserves a product's stock
+//
+// Idempotent per (productId, orderId): repeating a request with the same quantity returns the existing reservation.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1288,6 +1340,13 @@ func ParseAbortReservationResponse(rsp *http.Response) (*AbortReservationRespons
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -1327,6 +1386,20 @@ func ParseCommitReservationResponse(rsp *http.Response) (*CommitReservationRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
 		var dest Problem
@@ -1455,7 +1528,7 @@ type ServerInterface interface {
 	// CommitReservation Commits a product reservation into the main stock
 	// (POST /products/{productId}/reservations/{orderId}/commit)
 	CommitReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string)
-	// ReserveProduct Reseves a product's stock
+	// ReserveProduct Reserves a product's stock
 	// (POST /products/{productId}/reserve)
 	ReserveProduct(w http.ResponseWriter, r *http.Request, productId string)
 	// UpdateProductStock Update stock count for a single product
@@ -1921,6 +1994,20 @@ func (response AbortReservation404ApplicationProblemPlusJSONResponse) VisitAbort
 	return err
 }
 
+type AbortReservation409ApplicationProblemPlusJSONResponse Problem
+
+func (response AbortReservation409ApplicationProblemPlusJSONResponse) VisitAbortReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AbortReservation4XXApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -1974,6 +2061,34 @@ func (response CommitReservation200JSONResponse) VisitCommitReservationResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommitReservation404ApplicationProblemPlusJSONResponse Problem
+
+func (response CommitReservation404ApplicationProblemPlusJSONResponse) VisitCommitReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommitReservation409ApplicationProblemPlusJSONResponse Problem
+
+func (response CommitReservation409ApplicationProblemPlusJSONResponse) VisitCommitReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2168,7 +2283,7 @@ type StrictServerInterface interface {
 	// CommitReservation Commits a product reservation into the main stock
 	// (POST /products/{productId}/reservations/{orderId}/commit)
 	CommitReservation(ctx context.Context, request CommitReservationRequestObject) (CommitReservationResponseObject, error)
-	// ReserveProduct Reseves a product's stock
+	// ReserveProduct Reserves a product's stock
 	// (POST /products/{productId}/reserve)
 	ReserveProduct(ctx context.Context, request ReserveProductRequestObject) (ReserveProductResponseObject, error)
 	// UpdateProductStock Update stock count for a single product
@@ -2400,23 +2515,26 @@ func (sh *strictHandler) UpdateProductStock(w http.ResponseWriter, r *http.Reque
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7Fjdihs3FH4VoRbS0mHtpNuLzN02gWBKg0laCIRcaKVjW8mMNDk68mKWefciaWzL9tgbt2tvoL4br1bS",
-	"p/P96OeeS1s31oAhx8t77uQMahE/38LdGK3yksKvBm0DSBpimwLlm5EKn7RogJfcEWoz5W3BFTiJuiFt",
-	"TW+7ETX0Njiy8kvWog3BFJC3bcERvnqNoHj5cTV5N9TmjMthPhXLYeztZ5AUJngLd+/AAc7FEty3r8qi",
-	"AtzT9tULQ5oWR2FfDph178M8RntbQb0L1pEg7/qmLDhpqvpqvAWmG2L5/3umDwoYmYntq9e/ZLrpRlX/",
-	"SQfrUY5WwkEZHKL6MPIjhLCmP1/GQSm8D8t5DRWJ46TrNvp9s0CzbrtoQjfdicL5uha44CX/08ov7GY8",
-	"YhOL7A9dCaoF0jPHRmYOhiwu2HvAuZawEl3J12034xEv+BzQRV7486vh1TCarwEjGs1L/uvVi6thKJqg",
-	"WVz4oCtf/NFYF8MqVCaSGyqSB1laKzj63arIkrSGwMROomkqLWO3wWdnzToOw9ePCBNe8h8G67wcpFY3",
-	"yCaIhdnwBX8NJHTlmJ0wmgHr8DKy7BaYUAoUzykg9BA5cY01LrH7Yvj80cDmju5B2zUziSAIVKj+9fDl",
-	"gdmbFFC/HI0i9OpD8C4xxLRjgimfZoII5MOHcwL5awYIEYZhgGiRaRMp1KbxVDA3s75SzFgKTCIQ6lSw",
-	"386L88Yw3zhCEHWH00rpEVTBZESYo2uLzK83SjHBDNwtVRnbV5Ya3K+yqQ34ptDjrjdAubs2VDs8t2pV",
-	"57W03Hmn34tsHlc2b4BYs1XxkPiCOW2mFazVFIIaRQ0E6Hj5cevIwEdqKxV52FV4GeN9uauXGzvkZlAW",
-	"WRm2zzqf9kl5gOvd3w3uu524TdtoBQS7Ir+5tUj5oWFH6tc7B6L8kMFEGAAUc15KcG7iq2qRsvX6vNm6",
-	"hiRzGU6sNxeznCRjA/NhK1s6JlPf0xqk2D9b9ASjmSBWCwXxb7gh/x4U6yPt6UwaaKt1upH+vwtX7Dnt",
-	"vooFOphVZ9uWX82EmQJLnPXG3yVtHjdtEvt74oZpQzautxbasHQ9bh9wIDyt1/bqPCkcTn6zy53UL6lU",
-	"SKb0ZAIIRkJ3t/ONileoc97uHkA73hBF73nk5fnPI9pMV3K9i/pGcL6i4E5tpDVOuwCHRdDIHAkC9pOB",
-	"qSA97+r/8yVPTpAngaA5ZHnyzD2YG6v3u+8wNf6OnuxsEB/UTpQc2WPdqVLj7LfrhLgD+NTREZkMyZFQ",
-	"XXLju8qN5LOOG2m9oT0vBG3b/jMA",
+	"7JhvjxO3E8ffysi/nwSoqyRQ+qB5dgUJRVXRCVoJCXjgW08Sw669jGeTRqe898r27sabbI6DktxJvWe5",
+	"czz+zr/POL4WuS0ra9CwE9Nr4fIlljJ8fI3rS7Kqztn/VZGtkFhjWFOo6mqm/EfeVCimwjFpsxDbTCh0",
+	"OemKtTWD60aWOLjg2OafkxVtGBdIYrvNBOGXWhMqMX3fHd6Y6p/YmvmYtWbs1SfM2R/wGtdv0CGtZCuu",
+	"75UlhXTEqy+1NKx5cwt9rZlk05CaS7JXBZaHMhxLrt3QQZlgzcVQ9PYkNCba7x853ud2ZuZ2KL/fmcOq",
+	"sar+VYZ3Vr45x9+d4JuVf1f6UzduLIW33p2XWLD8tlZzvX23bptk26Eav003ReHqspS0EVPxh80/w8Xl",
+	"DOaW4HddSC4l8SMHM7NCw5Y28BZppXPsim4qdmsXlzORiRWSC3kRT0eT0cR7YCs0stJiKn4ePRtNfNAk",
+	"L4Pj4yZ84Y/KuoAhH5mQXB+RFFHRV3T8m1UhS7k1jCZsklVV6DxsG39y1uxA5z/9n3AupuJ/4x0Jx3HV",
+	"jZMDQmB6fSFeIktdOLBz4CVCoxfYwhWCVAqVSFPAVGPIiauscTG7zyZPf5jYtKMH1DbLkBNKRuWj/3zy",
+	"6w2nVxFQP32zCr9rSMGbmCHQDiSoOp6EQci7d+cU8ucSCYMMA0hkCbQJKdSmqjkDt7R1ocBY9pkkZNIx",
+	"YL+cV+eFgbpyTCjLRqfN85pQZZAHham6bZb064VSIMHguq3KsN611Pi6Y9PW61vgQHe9Qk67q1e1k3NX",
+	"rWp6Lbq7aur3oWx+bNm8QoZqL+Ke+BKcNosCd9XkQU2yREZyYvp+78ogZmqPisJPFTENeG+n+rQ3Ifug",
+	"zJIw7N91Ph4r5THtpr8bXzeTeBvHaIGMB3cbMVNYVtanZQQXV5ZYmwVISAwBLyWDsuhCZvFv7Rg2yECY",
+	"W1IueCn91gyc9WTDQm5QNTZ8qCP2fCD9d50sEYI2X0uEfu6iGn0wItvrwCAovdEc9OHzQ4+S70dZqMDV",
+	"eY7Ozeui2ETwPz9nQXajJ+2Pua3N3UyhXXyW0oEsCKXawBWigdyWpWZ+wMtpppIvRz/8W8YkbXa3SMmO",
+	"nxY7NUCglArD/6jXkwMqdj8CToe1cSxWb+o/Hris+31wHO4vYmcHvJuu6bt+7xGfkGsyLo3Z6ADO0eCN",
+	"dD7bLenFUpoFJt7cE+Bb6sX1/vO/GZgP9D8B/WPDHME/aMM2+FtKbSA+8Gy/QkS8W/bdgjtQIcHjznwG",
+	"Dd+eTIGwQtldN+MVca15ubsjtm9GPR6F+6fflQRv6O4YyxxP/j6SAnC4rJtBII3aecQW2hSe84nkK2Iv",
+	"e3U5iNGzouq1ZUBj68UyNkS2P0NhnQCsYZevMdDNDxUXS0qC0vM5kq/INgcfzAPlTkC5pu8SzD1yX8VZ",
+	"9zB+L2DWB8lflZLcciS8VJ8IJskr+BGQhDB1pZxj89RaB4W3eWw9+7NVVNwIvGuchEz60RFVrUMhE7q6",
+	"YN+G2uTWOO3C3ApFTOBYMsJjgwvJetVk4MkDOE4AjthnTW5yWxs+8vS23W7/GQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

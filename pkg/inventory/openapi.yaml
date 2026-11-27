@@ -125,9 +125,12 @@ paths:
           type: string
     post:
       operationId: reserveProduct
-      summary: Reseves a product's stock
+      summary: Reserves a product's stock
+      description: >
+        Idempotent per (productId, orderId): repeating a request with the same
+        quantity returns the existing reservation.
       requestBody:
-        description: The stock difference to be updated
+        description: The order and quantity to reserve
         required: true
         content:
           application/json:
@@ -141,7 +144,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Reservation'
         '409':
-          description: Reserving product would result in inconsistent server state (negative stock)
+          description: >
+            Not enough stock, the reservation was already aborted, or it exists
+            with a different quantity
           content:
             application/problem+json:
               schema:
@@ -175,11 +180,20 @@ paths:
     delete:
       operationId: abortReservation
       summary: Aborts a product reservation
+      description: >
+        Idempotent. Aborting a reservation that does not exist yet records the
+        abort, so a delayed reserve request for the same order is rejected.
       responses:
         '204':
           description: Reservation aborted successfully
         '404':
-          description: Reservation could not be found
+          description: Product could not be found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Reservation has already been committed
           content:
             application/problem+json:
               schema:
@@ -213,6 +227,7 @@ paths:
     post:
       operationId: commitReservation
       summary: Commits a product reservation into the main stock
+      description: Idempotent. Committing an already committed reservation returns the product.
       responses:
         '200':
           description: Change committed successfully
@@ -220,6 +235,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductInfo'
+        '404':
+          description: Product or reservation could not be found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Reservation has already been aborted
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '4XX':
           description: There is an error in the input, should not be retried
           content:
@@ -269,10 +296,8 @@ components:
           type: integer
     NewReservation:
       type: object
-      required: [dedupId, orderId, quantity]
+      required: [orderId, quantity]
       properties:
-        dedupId:
-          type: string
         orderId:
           type: string
         quantity:
