@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
-	"net/http"
+	"log/slog"
 	"os"
 
 	"github.com/Arlow5761/kilatmart-envoy-lb/internal/inventory"
+	"github.com/Arlow5761/kilatmart-envoy-lb/internal/service"
 	inventoryapi "github.com/Arlow5761/kilatmart-envoy-lb/pkg/inventory"
-	middleware "github.com/oapi-codegen/nethttp-middleware"
 )
 
 type Database struct {
@@ -16,47 +15,45 @@ type Database struct {
 }
 
 func (db *Database) Begin(ctx context.Context) (inventory.BackingStoreTx, error) {
-	return db.concrete.Begin(ctx)
+	tx, err := db.concrete.Begin(ctx)
+	if err != nil {
+		// Avoid a typed nil in the interface.
+		return nil, err
+	}
+	return tx, nil
 }
 
 func main() {
-	port := os.Getenv("INVENTORY_SERVICE_PORT")
-	if port == "" {
-		port = ":80"
-	} else {
-		port = ":" + port
+	if err := run(); err != nil {
+		slog.Error("inventory service failed", "err", err)
+		os.Exit(1)
 	}
+}
 
-	dbConn := os.Getenv("INVENTORY_DB_URI")
-	if dbConn == "" {
-		panic(errors.New("inventory db uri is not set"))
-	}
+func run() error {
+	addr := service.Addr("INVENTORY_SERVICE_PORT")
+	dbURI := service.MustEnv("INVENTORY_DB_URI")
 
-	db, err := inventory.OpenDatabase(dbConn)
+	db, err := inventory.OpenDatabase(dbURI)
 	if err != nil {
-		panic(err)
+		return err
 	}
+	defer db.Close()
 
-	swagger, err := inventoryapi.GetSpec()
+	spec, err := inventoryapi.GetSpec()
 	if err != nil {
-		panic(err)
+		return err
 	}
-	swagger.Servers = nil
 
 	server, err := inventory.NewServer(&Database{concrete: db})
 	if err != nil {
-		panic(err)
+		return err
 	}
 
-	strictHandler := inventoryapi.NewStrictHandler(server, nil)
+	api := inventoryapi.HandlerFromMux(inventoryapi.NewStrictHandler(server, nil), nil)
 
-	mux := http.NewServeMux()
-	inventoryapi.HandlerFromMux(strictHandler, mux)
+	ctx, stop := service.SignalContext()
+	defer stop()
 
-	handler := middleware.OapiRequestValidator(swagger)(mux)
-
-	err = http.ListenAndServe(port, handler)
-	if err != nil {
-		panic(err)
-	}
+	return service.Serve(ctx, addr, service.Handler(spec, api))
 }
