@@ -67,6 +67,10 @@ overlay, which routes Envoy's traffic to each replica through Toxiproxy, so it
 needs no kernel netem support. Besides the failover test's output, it reports
 the latency Envoy observed per replica.
 
+Note that round robin keeps sending half the calls to a slow-but-healthy
+replica: with `slow`, p50 goes from ~15ms to ~320ms. Outlier detection only
+reacts to errors and timeouts.
+
 ## Total outage test
 
 `test/outage_test.py` takes both replicas down at once (`--mode pause` freezes
@@ -82,10 +86,6 @@ phase change, print the per-phase increase of the relevant counters (retries,
 per-try timeouts, ejections, panic routing, ...) and assert what Envoy should
 have done in that scenario, e.g. no retries while healthy, retries and an
 ejection when a replica dies, no retries dropped by the retry budget.
-
-Note that round robin keeps sending half the calls to a slow-but-healthy
-replica: with `slow`, p50 goes from ~15ms to ~320ms. Outlier detection only
-reacts to errors and timeouts.
 
 ## How orders stay consistent
 
