@@ -21,6 +21,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for OrderInfoStatus.
+const (
+	Placed     OrderInfoStatus = "placed"
+	Processing OrderInfoStatus = "processing"
+	Rejected   OrderInfoStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the OrderInfoStatus enum.
+func (e OrderInfoStatus) Valid() bool {
+	switch e {
+	case Placed:
+		return true
+	case Processing:
+		return true
+	case Rejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // NewOrder defines model for NewOrder.
 type NewOrder struct {
 	DedupId   string `json:"dedupId"`
@@ -30,11 +51,20 @@ type NewOrder struct {
 
 // OrderInfo defines model for OrderInfo.
 type OrderInfo struct {
-	OrderId     string `json:"orderId"`
-	ProductId   string `json:"productId"`
-	ProductName string `json:"productName"`
-	Quantity    int    `json:"quantity"`
+	OrderId   string `json:"orderId"`
+	ProductId string `json:"productId"`
+
+	// ProductName Set once the order is placed
+	ProductName *string `json:"productName,omitempty"`
+	Quantity    int     `json:"quantity"`
+
+	// Reason Why the order was rejected
+	Reason *string         `json:"reason,omitempty"`
+	Status OrderInfoStatus `json:"status"`
 }
+
+// OrderInfoStatus defines model for OrderInfo.Status.
+type OrderInfoStatus string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -119,14 +149,18 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// NewOrderWithBody Add a new order
+	// NewOrderWithBody Place a new order
+	//
+	// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orders (the `NewOrder` operationId).
 	NewOrderWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// NewOrder Add a new order
+	// NewOrder Place a new order
+	//
+	// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -139,7 +173,9 @@ type ClientInterface interface {
 	GetOrder(ctx context.Context, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// NewOrderWithBody Add a new order
+// NewOrderWithBody Place a new order
+//
+// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 //
 // Takes any type of body and a specified content type.
 //
@@ -156,7 +192,9 @@ func (c *Client) NewOrderWithBody(ctx context.Context, contentType string, body 
 	return c.Client.Do(req)
 }
 
-// NewOrder Add a new order
+// NewOrder Place a new order
+//
+// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -306,14 +344,18 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// NewOrderWithBodyWithResponse Add a new order
+	// NewOrderWithBodyWithResponse Place a new order
+	//
+	// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orders (the `NewOrder` operationId).
 	NewOrderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*NewOrderResponse, error)
 
-	// NewOrderWithResponse Add a new order
+	// NewOrderWithResponse Place a new order
+	//
+	// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -331,8 +373,8 @@ type ClientWithResponsesInterface interface {
 type NewOrderResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *OrderInfo
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OrderInfo
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
@@ -341,9 +383,9 @@ type NewOrderResponse struct {
 	ApplicationproblemJSON5XX *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r NewOrderResponse) GetJSON200() *OrderInfo {
-	return r.JSON200
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r NewOrderResponse) GetJSON201() *OrderInfo {
+	return r.JSON201
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
@@ -445,7 +487,9 @@ func (r GetOrderResponse) ContentType() string {
 	return ""
 }
 
-// NewOrderWithBodyWithResponse Add a new order
+// NewOrderWithBodyWithResponse Place a new order
+//
+// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -458,7 +502,9 @@ func (c *ClientWithResponses) NewOrderWithBodyWithResponse(ctx context.Context, 
 	return ParseNewOrderResponse(rsp)
 }
 
-// NewOrderWithResponse Add a new order
+// NewOrderWithResponse Place a new order
+//
+// Reserves and commits the product's stock with the inventory service (two-phase commit). Idempotent per dedupId: retrying with the same dedupId resumes or returns the same order.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -498,12 +544,12 @@ func ParseNewOrderResponse(rsp *http.Response) (*NewOrderResponse, error) {
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest OrderInfo
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem
@@ -573,7 +619,7 @@ func ParseGetOrderResponse(rsp *http.Response) (*GetOrderResponse, error) {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// NewOrder Add a new order
+	// NewOrder Place a new order
 	// (POST /orders)
 	NewOrder(w http.ResponseWriter, r *http.Request)
 	// GetOrder Get order details for a single order
@@ -764,16 +810,16 @@ type NewOrderResponseObject interface {
 	VisitNewOrderResponse(w http.ResponseWriter) error
 }
 
-type NewOrder200JSONResponse OrderInfo
+type NewOrder201JSONResponse OrderInfo
 
-func (response NewOrder200JSONResponse) VisitNewOrderResponse(w http.ResponseWriter) error {
+func (response NewOrder201JSONResponse) VisitNewOrderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
+	w.WriteHeader(201)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -884,7 +930,7 @@ func (response GetOrder5XXApplicationProblemPlusJSONResponse) VisitGetOrderRespo
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// NewOrder Add a new order
+	// NewOrder Place a new order
 	// (POST /orders)
 	NewOrder(ctx context.Context, request NewOrderRequestObject) (NewOrderResponseObject, error)
 	// GetOrder Get order details for a single order
@@ -996,16 +1042,20 @@ func (sh *strictHandler) GetOrder(w http.ResponseWriter, r *http.Request, orderI
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7JXRbxM/DMf/Fcu/n8QDp/YY8MC9FSFNFWJMwMOkaQ9Z4rYZd0nm+DZN1f3vKLnrel0LCJjGC08XyRf7",
-	"Y/trZ43aN8E7chKxWmPUK2pUPp7Q7Uc2xOkc2AdisZQthkwb5iYd5S4QVhiFrVtiV6Q/TavlO9brVjmx",
-	"cjcyWie0JMauK5DpurVMBqvz+yBjlyMHF8XGgb+8Ii3Je8adu4XfR/bZ9DvIg/VENfSnKW0gdlMaB/hJ",
-	"gqfsL2tq9tOLoqSNhxAKFCv1IfQHcIOLzf/74dMFOxQ3tk2j+A4r/OD1V5idzmHhGd7bWkmjWJ5FyM2I",
-	"8Jn4xmq691vhYJidzrHAG+JovcMKX0zKSZl4fSCngsUKX06OJmWqkJJVTm6aK5iPwUdJ31QFJda71L6t",
-	"ZvvcKMpbb3JrtHdCLl9RIdRW50vTq+jdVvfp9D/TAiv8b7odjGlvjdN797kYhqJmG6Tnf0eibB3BL0BW",
-	"BJkUxMMlgTKGDI7LLdxSrn8M3sW+h0dl+Wig20k4QJqNoJmUkEkVf1W++UHk0Ivu+a8RbKR6IP6nvjNg",
-	"IygwbR+JMsjZ2VOCfFkRU8ZwQMyewbrcPOtCKwXElW9rA85L6iKTsO0L9vppOWcO2hCFSTUDp9e6ZTIF",
-	"6Ew4puuK0XTOjAEFjm57PWbrMETT9bCOukS2pAPTdEyynaa/p1QzTFaf4s2g2X9SeVypHJOA36l32ugK",
-	"onXLmjb6ScuYVUOS1/D5+kH4udnZf5heDKzyAscCXX5DR8/g7kIsRuk/fKsuuq77NgA=",
+	"7FZRi9xGDP4rYlpIQl3vJm0f6j5dKYSlND2SQgPpPczZuvUk9mgiybssx/73MuPZtff2cnCl3FPeBBpL",
+	"n6Tvk3xrauoDefQqpro1UrfY22S+we2f3CBHOzAFZHWYPA02Q1g10dRdQFMZUXZ+bfZFfNkMtX7B+3mw",
+	"Xp3uZk7nFdfIZr8vDOPnwTE2pvpwTDIPOQtwVRwC0PVHrDVGT3BX/obOIVNy/RfI2fvG9jjWLjW7oI68",
+	"qcw7VCBfI2iLkHKAEwidrTGifVT9sXwr5M+z/N3uZgm2VoAx1nx/DlGrQyoa/dDHVgamGkWivzBHcMcY",
+	"V2dB7ozi0Lxj7EfM5JLpusP+fCITzPNGqNMO75nGHVxHNOP78/TxA5f5IEPfW96ZyvxB9Se4uFzBDTH8",
+	"7jqrvWV9JpD4I/AOeeNqPMatTHZcXK5MYTbIMs7lZbkslxEvBfQ2OFOZH8pX5TL2x2qbiluk5iUzkOj5",
+	"cN+iIG9QwPoGaup7p5KmnVv8TEA0It46bZPD+Q16Jd6BjEjhuW7p+9BawRzhRQmrBvtAil4hIEOWUwWM",
+	"yjvn11M8sT0e/MAoQ48CxPHlwF6mN6mU8h9vUsVsYwVRNdOqGOeDor9Sk0hek48QomlD6FydPlp8zDwf",
+	"1020vmW8MZX5ZjHto8XolcUxfBroaft+Q7WuE6CbmUSU4BrBNk0m+oEyygMmDkkgLyMPXy1f/m9ApwV0",
+	"D9LkPOyGfWF+XP78QOIw6ua7xwE4qO2L6efLA55juS7BkwJ6GtbtSLQXBUhLQ9ckzzUmxriM+f37p8T8",
+	"V4uMcaNaD8hMDM5nCYRBH8D505PjzMyr54BikA5jp3eoJbyNyrtfdr+cHhDbCc2+Jp5mlhtwbetPa6bB",
+	"N1GPEdG03y4jxcCCx+0YMvnzIlrc5m2+j/WuMTXnVM2vUSc1nyhl+ZRKabKyx7FuvhLwAZwXHoYgymj7",
+	"jJPqemBsiszIOboTsrxGBTrpd7yKFuLfQocH/sSDxrZHTafsw90btmpO9q+JV9dU6Qiawvj06zT7izhd",
+	"yMWs/Lv3/mq/3/87AA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

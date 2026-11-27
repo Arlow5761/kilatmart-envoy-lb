@@ -9,7 +9,11 @@ paths:
   /orders:
     post:
       operationId: newOrder
-      summary: Add a new order
+      summary: Place a new order
+      description: >
+        Reserves and commits the product's stock with the inventory service
+        (two-phase commit). Idempotent per dedupId: retrying with the same
+        dedupId resumes or returns the same order.
       requestBody:
         description: Details of the order to be added
         required: true
@@ -18,14 +22,14 @@ paths:
             schema:
               $ref: "#/components/schemas/NewOrder"
       responses:
-        '200':
-          description: Order created
+        '201':
+          description: Order placed
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderInfo'
         '409':
-          description: Request is a duplicate
+          description: Order was rejected (e.g. not enough stock), should not be retried
           content:
             application/problem+json:
               schema:
@@ -37,7 +41,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '5XX':
-          description: An upstream error occured, could be retried
+          description: >
+            The order could not be completed yet. Retry with the same dedupId;
+            the order is also completed or rejected in the background.
           content:
             application/problem+json:
               schema:
@@ -87,16 +93,23 @@ components:
           type: integer
     OrderInfo:
       type: object
-      required: [orderId, productId, productName, quantity]
+      required: [orderId, status, productId, quantity]
       properties:
         orderId:
           type: string
+        status:
+          type: string
+          enum: [processing, placed, rejected]
         productId:
           type: string
         productName:
+          description: Set once the order is placed
           type: string
         quantity:
           type: integer
+        reason:
+          description: Why the order was rejected
+          type: string
     Problem:
       type: object
       required: [status, title]
