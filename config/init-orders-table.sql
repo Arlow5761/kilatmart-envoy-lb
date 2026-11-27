@@ -10,5 +10,5 @@ CREATE TABLE orders (
 
 CREATE TABLE dedup (
     key UUID PRIMARY KEY,
-    ref UUID NULLABLE
+    ref UUID
 );

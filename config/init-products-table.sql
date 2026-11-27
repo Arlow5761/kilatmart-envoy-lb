@@ -10,9 +10,9 @@ CREATE TABLE reservations (
     product_id UUID NOT NULL REFERENCES products (id) ON DELETE CASCADE,
     quantity INT NOT NULL,
     PRIMARY KEY (order_id, product_id)
-)
+);
 
 CREATE TABLE dedup (
     key UUID PRIMARY KEY,
-    ref UUID NULLABLE
+    ref UUID
 );
