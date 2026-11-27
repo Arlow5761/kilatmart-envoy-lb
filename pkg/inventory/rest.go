@@ -161,6 +161,11 @@ type ClientInterface interface {
 	// Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 	GetProduct(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AbortReservation Aborts a product reservation
+	//
+	// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
+	AbortReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CommitReservation Commits a product reservation into the main stock
 	//
 	// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
@@ -234,6 +239,21 @@ func (c *Client) NewProduct(ctx context.Context, body NewProductJSONRequestBody,
 // Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 func (c *Client) GetProduct(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProductRequest(c.Server, productId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AbortReservation Aborts a product reservation
+//
+// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
+func (c *Client) AbortReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAbortReservationRequest(c.Server, productId, orderId)
 	if err != nil {
 		return nil, err
 	}
@@ -394,6 +414,47 @@ func NewGetProductRequest(server string, productId string) (*http.Request, error
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAbortReservationRequest constructs an http.Request for the AbortReservation method
+func NewAbortReservationRequest(server string, productId string, orderId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "productId", productId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "orderId", orderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/products/" + pathParam0 + "/reservations/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -601,6 +662,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 	GetProductWithResponse(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*GetProductResponse, error)
 
+	// AbortReservationWithResponse Aborts a product reservation
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
+	AbortReservationWithResponse(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*AbortReservationResponse, error)
+
 	// CommitReservationWithResponse Commits a product reservation into the main stock
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -640,8 +708,8 @@ type ClientWithResponsesInterface interface {
 type NewProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ProductInfo
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ProductInfo
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
@@ -650,9 +718,9 @@ type NewProductResponse struct {
 	ApplicationproblemJSON5XX *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r NewProductResponse) GetJSON200() *ProductInfo {
-	return r.JSON200
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r NewProductResponse) GetJSON201() *ProductInfo {
+	return r.JSON201
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
@@ -754,6 +822,61 @@ func (r GetProductResponse) ContentType() string {
 	return ""
 }
 
+type AbortReservationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
+	ApplicationproblemJSON4XX *Problem
+	// ApplicationproblemJSON5XX the response for an HTTP 5XX `application/problem+json` response
+	ApplicationproblemJSON5XX *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AbortReservationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON4XX returns the response for an HTTP 4XX `application/problem+json` response
+func (r AbortReservationResponse) GetApplicationproblemJSON4XX() *Problem {
+	return r.ApplicationproblemJSON4XX
+}
+
+// GetApplicationproblemJSON5XX returns the response for an HTTP 5XX `application/problem+json` response
+func (r AbortReservationResponse) GetApplicationproblemJSON5XX() *Problem {
+	return r.ApplicationproblemJSON5XX
+}
+
+// GetBody returns the raw response body bytes
+func (r AbortReservationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AbortReservationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AbortReservationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AbortReservationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CommitReservationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -812,8 +935,8 @@ func (r CommitReservationResponse) ContentType() string {
 type ReserveProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Reservation
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Reservation
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
@@ -822,9 +945,9 @@ type ReserveProductResponse struct {
 	ApplicationproblemJSON5XX *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ReserveProductResponse) GetJSON200() *Reservation {
-	return r.JSON200
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ReserveProductResponse) GetJSON201() *Reservation {
+	return r.JSON201
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
@@ -972,6 +1095,19 @@ func (c *ClientWithResponses) GetProductWithResponse(ctx context.Context, produc
 	return ParseGetProductResponse(rsp)
 }
 
+// AbortReservationWithResponse Aborts a product reservation
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /products/{productId}/reservations/{orderId} (the `AbortReservation` operationId).
+func (c *ClientWithResponses) AbortReservationWithResponse(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*AbortReservationResponse, error) {
+	rsp, err := c.AbortReservation(ctx, productId, orderId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAbortReservationResponse(rsp)
+}
+
 // CommitReservationWithResponse Commits a product reservation into the main stock
 //
 // Returns a wrapper object for the known response body format(s).
@@ -1051,12 +1187,12 @@ func ParseNewProductResponse(rsp *http.Response) (*NewProductResponse, error) {
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest ProductInfo
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem
@@ -1104,6 +1240,49 @@ func ParseGetProductResponse(rsp *http.Response) (*GetProductResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON4XX = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 5:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON5XX = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAbortReservationResponse parses an HTTP response from a AbortReservationWithResponse call
+func ParseAbortReservationResponse(rsp *http.Response) (*AbortReservationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AbortReservationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
 		var dest Problem
@@ -1178,12 +1357,12 @@ func ParseReserveProductResponse(rsp *http.Response) (*ReserveProductResponse, e
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest Reservation
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem
@@ -1266,6 +1445,9 @@ type ServerInterface interface {
 	// GetProduct Get product details for a single product
 	// (GET /products/{productId})
 	GetProduct(w http.ResponseWriter, r *http.Request, productId string)
+	// AbortReservation Aborts a product reservation
+	// (DELETE /products/{productId}/reservations/{orderId})
+	AbortReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string)
 	// CommitReservation Commits a product reservation into the main stock
 	// (POST /products/{productId}/reservations/{orderId}/commit)
 	CommitReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string)
@@ -1317,6 +1499,41 @@ func (siw *ServerInterfaceWrapper) GetProduct(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetProduct(w, r, productId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AbortReservation operation middleware
+func (siw *ServerInterfaceWrapper) AbortReservation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", r.PathValue("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "productId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", r.PathValue("orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AbortReservation(w, r, productId, orderId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1537,6 +1754,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/products/{productId}", wrapper.GetProduct)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/stock", wrapper.UpdateProductStock)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/reserve", wrapper.ReserveProduct)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/products/{productId}/reservations/{orderId}", wrapper.AbortReservation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/reservations/{orderId}/commit", wrapper.CommitReservation)
 
 	return m
@@ -1550,16 +1768,16 @@ type NewProductResponseObject interface {
 	VisitNewProductResponse(w http.ResponseWriter) error
 }
 
-type NewProduct200JSONResponse ProductInfo
+type NewProduct201JSONResponse ProductInfo
 
-func (response NewProduct200JSONResponse) VisitNewProductResponse(w http.ResponseWriter) error {
+func (response NewProduct201JSONResponse) VisitNewProductResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
+	w.WriteHeader(201)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1668,6 +1886,71 @@ func (response GetProduct5XXApplicationProblemPlusJSONResponse) VisitGetProductR
 	return err
 }
 
+type AbortReservationRequestObject struct {
+	ProductId string `json:"productId"`
+	OrderId   string `json:"orderId"`
+}
+
+type AbortReservationResponseObject interface {
+	VisitAbortReservationResponse(w http.ResponseWriter) error
+}
+
+type AbortReservation204Response struct {
+}
+
+func (response AbortReservation204Response) VisitAbortReservationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AbortReservation404ApplicationProblemPlusJSONResponse Problem
+
+func (response AbortReservation404ApplicationProblemPlusJSONResponse) VisitAbortReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbortReservation4XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AbortReservation4XXApplicationProblemPlusJSONResponse) VisitAbortReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbortReservation5XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AbortReservation5XXApplicationProblemPlusJSONResponse) VisitAbortReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CommitReservationRequestObject struct {
 	ProductId string `json:"productId"`
 	OrderId   string `json:"orderId"`
@@ -1734,16 +2017,16 @@ type ReserveProductResponseObject interface {
 	VisitReserveProductResponse(w http.ResponseWriter) error
 }
 
-type ReserveProduct200JSONResponse Reservation
+type ReserveProduct201JSONResponse Reservation
 
-func (response ReserveProduct200JSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
+func (response ReserveProduct201JSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
+	w.WriteHeader(201)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1875,6 +2158,9 @@ type StrictServerInterface interface {
 	// GetProduct Get product details for a single product
 	// (GET /products/{productId})
 	GetProduct(ctx context.Context, request GetProductRequestObject) (GetProductResponseObject, error)
+	// AbortReservation Aborts a product reservation
+	// (DELETE /products/{productId}/reservations/{orderId})
+	AbortReservation(ctx context.Context, request AbortReservationRequestObject) (AbortReservationResponseObject, error)
 	// CommitReservation Commits a product reservation into the main stock
 	// (POST /products/{productId}/reservations/{orderId}/commit)
 	CommitReservation(ctx context.Context, request CommitReservationRequestObject) (CommitReservationResponseObject, error)
@@ -1978,6 +2264,33 @@ func (sh *strictHandler) GetProduct(w http.ResponseWriter, r *http.Request, prod
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetProductResponseObject); ok {
 		if err := validResponse.VisitGetProductResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AbortReservation operation middleware
+func (sh *strictHandler) AbortReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string) {
+	var request AbortReservationRequestObject
+
+	request.ProductId = productId
+	request.OrderId = orderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AbortReservation(ctx, request.(AbortReservationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AbortReservation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AbortReservationResponseObject); ok {
+		if err := validResponse.VisitAbortReservationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

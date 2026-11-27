@@ -18,7 +18,7 @@ paths:
             schema:
               $ref: "#/components/schemas/NewProduct"
       responses:
-        '200':
+        '201':
           description: Product created
           content:
             application/json:
@@ -134,7 +134,7 @@ paths:
             schema:
               $ref: '#/components/schemas/NewReservation'
       responses:
-        '200':
+        '201':
           description: Product reserved successfully
           content:
             application/json:
@@ -142,6 +142,44 @@ paths:
                 $ref: '#/components/schemas/Reservation'
         '409':
           description: Reserving product would result in inconsistent server state (negative stock)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '4XX':
+          description: There is an error in the input, should not be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '5XX':
+          description: An upstream error occured, could be retried
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /products/{productId}/reservations/{orderId}:
+    parameters:
+      - in: path
+        name: productId
+        description: Id of the product
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: orderId
+        description: Id of the order that made the reservation
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: abortReservation
+      summary: Aborts a product reservation
+      responses:
+        '204':
+          description: Reservation aborted successfully
+        '404':
+          description: Reservation could not be found
           content:
             application/problem+json:
               schema:
