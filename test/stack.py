@@ -36,14 +36,26 @@ ORDERS_URL = f"http://127.0.0.1:{ENV.get('ORDERS_PORT', '8080')}"
 INVENTORY_URL = f"http://127.0.0.1:{ENV.get('INVENTORY_PORT', '8081')}"
 ENVOY_ADMIN_URL = f"http://127.0.0.1:{ENV.get('ENVOY_ADMIN_PORT', '9901')}"
 
+COMPOSE_FILES = [ROOT / "compose.yaml"]
+
+
+def use_overlay(path):
+    """Adds a compose override file to every compose command."""
+    COMPOSE_FILES.append(Path(path))
+
+
+def compose_cmd(*args):
+    files = [arg for f in COMPOSE_FILES for arg in ("-f", str(f))]
+    return ["docker", "compose", "--project-directory", str(ROOT), *files, *args]
+
 
 def compose(*args, check=True, quiet=True):
     out = subprocess.DEVNULL if quiet else None
-    return subprocess.run(["docker", "compose", *args], cwd=ROOT, check=check, stdout=out, stderr=out)
+    return subprocess.run(compose_cmd(*args), cwd=ROOT, check=check, stdout=out, stderr=out)
 
 
 def compose_output(*args):
-    return subprocess.run(["docker", "compose", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(compose_cmd(*args), cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
 def psql(service, user, db, sql):
@@ -104,10 +116,11 @@ def envoy_hosts_healthy():
 def prepare_stack(reset):
     if reset:
         log("recreating stack (docker compose down -v && up --build)")
-        compose("down", "-v")
-        compose("up", "-d", "--build", "--wait", quiet=False)
+        compose("down", "-v", "--remove-orphans")
+        compose("up", "-d", "--build", "--wait", "--remove-orphans", quiet=False)
     else:
-        compose("start")
+        # Keeps data; also switches envoy's config if an overlay was added or dropped.
+        compose("up", "-d", "--wait", "--remove-orphans")
     wait_for("orders service", lambda: http("GET", f"{ORDERS_URL}/healthz", timeout=2)[0] == 200)
     wait_for("both inventory replicas healthy in envoy", envoy_hosts_healthy)
 

@@ -1,0 +1,4 @@
+[
+  { "name": "inventory1", "listen": "0.0.0.0:18001", "upstream": "inventory1:8080", "enabled": true },
+  { "name": "inventory2", "listen": "0.0.0.0:18002", "upstream": "inventory2:8080", "enabled": true }
+]

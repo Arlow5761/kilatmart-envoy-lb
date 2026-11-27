@@ -1,0 +1,15 @@
+# Overlay used by degraded_test.py: routes Envoy -> inventory through Toxiproxy.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host", "0.0.0.0", "-config", "/proxies.json"]
+    volumes:
+      - ./test/toxiproxy/proxies.json:/proxies.json:ro
+    ports:
+      - "${TOXIPROXY_PORT:-8474}:8474"
+
+  envoy:
+    volumes: !override
+      - ./test/toxiproxy/envoy.generated.yaml:/etc/envoy/envoy.yaml:ro
+    depends_on:
+      - toxiproxy

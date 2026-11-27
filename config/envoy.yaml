@@ -72,9 +72,11 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint:
+                  hostname: inventory1
                   address:
                     socket_address: { address: inventory1, port_value: 8080 }
               - endpoint:
+                  hostname: inventory2
                   address:
                     socket_address: { address: inventory2, port_value: 8080 }
       health_checks:

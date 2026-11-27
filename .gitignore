@@ -35,3 +35,4 @@ go.work.sum
 
 # Python
 __pycache__/
+test/toxiproxy/envoy.generated.yaml

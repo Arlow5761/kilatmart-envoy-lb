@@ -57,6 +57,20 @@ instance name. To follow a request by hand:
 docker compose logs envoy inventory1 inventory2 orders | grep <request-id>
 ```
 
+## Degraded network test
+
+`test/degraded_test.py` degrades one replica's link instead of taking it down:
+latency (`--profile slow`), latency beyond Envoy's 2s per-try timeout
+(`timeout`), heavy jitter (`jittery`) or hung connections (`blackhole`), or a
+custom `--latency/--jitter`. It runs the stack with the `test/toxiproxy`
+overlay, which routes Envoy's traffic to each replica through Toxiproxy, so it
+needs no kernel netem support. Besides the failover test's output, it reports
+the latency Envoy observed per replica.
+
+Note that round robin keeps sending half the calls to a slow-but-healthy
+replica: with `slow`, p50 goes from ~15ms to ~320ms. Outlier detection only
+reacts to errors and timeouts.
+
 ## How orders stay consistent
 
 Placing an order is a two-phase commit, with the orders service as
