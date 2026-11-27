@@ -32,6 +32,14 @@ curl -H 'Content-Type: application/json' localhost:8080/orders \
 
 Envoy's admin UI is on `localhost:9901` (`/clusters` shows host health).
 
+## Kill test
+
+`test/kill_test.py` (Python 3 stdlib only) recreates the stack, places
+concurrent orders while one inventory replica is frozen, SIGKILLs the orders
+service mid-flight, restarts it and checks that both databases agree once the
+reconciler is done. It wipes the stack's databases unless run with
+`--no-reset`; see `--help` for knobs.
+
 ## How orders stay consistent
 
 Placing an order is a two-phase commit, with the orders service as
