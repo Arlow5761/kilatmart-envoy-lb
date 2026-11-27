@@ -53,5 +53,7 @@ Every decision is persisted before it is sent, and every inventory call is
 idempotent, so Envoy retries and repeated attempts are safe. A failed request
 returns 5xx; retrying with the same `dedupId` resumes the same order. A
 background reconciler finishes `commit`/`aborting` orders and aborts `prepare`
-orders stuck for more than 30s. Aborted reservations are kept as tombstones so
+orders stuck for more than 30s. On startup, every `prepare` order is aborted
+right away, since the process that owned it is gone (this assumes a single
+orders instance). Aborted reservations are kept as tombstones so
 a delayed reserve can't take stock afterwards.

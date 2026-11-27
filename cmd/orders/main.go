@@ -49,6 +49,11 @@ func run() error {
 	ctx, stop := service.SignalContext()
 	defer stop()
 
+	// Runs before serving, so no live request can own a prepare order yet.
+	if err := coordinator.AbortInterrupted(ctx); err != nil {
+		return err
+	}
+
 	go coordinator.Reconcile(ctx, orders.ReconcilerConfig{
 		Interval:    5 * time.Second,
 		StaleAfter:  30 * time.Second,

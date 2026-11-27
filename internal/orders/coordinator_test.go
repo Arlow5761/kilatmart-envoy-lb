@@ -77,6 +77,20 @@ func (s *memStore) ListUnresolved(_ context.Context, staleAfter time.Duration, _
 	return ids, nil
 }
 
+func (s *memStore) AbortAllPrepared(_ context.Context, reason string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	for id, o := range s.orders {
+		if o.Status == StatusPrepare {
+			o.Status, o.AbortReason = StatusAborting, reason
+			s.orders[id] = o
+			n++
+		}
+	}
+	return n, nil
+}
+
 // fakeInventory mimics the inventory service's idempotent reservation
 // semantics and lets tests inject failures, including "applied, but the
 // response was lost".
@@ -368,6 +382,38 @@ func TestReconcileResolvesEverything(t *testing.T) {
 	b, _ = store.GetOrder(context.Background(), b.ID)
 	wantStatus(t, a, StatusPlaced)
 	wantStatus(t, b, StatusAborted)
+	if inv.stock != 7 || inv.reserved() != 0 {
+		t.Fatalf("stock=%d reserved=%d", inv.stock, inv.reserved())
+	}
+}
+
+// After a restart, prepare orders are aborted immediately, including ones
+// holding a reservation, while commit orders still complete.
+func TestRestartAbortsPrepared(t *testing.T) {
+	store, inv, c := setup(10)
+	held := create(t, store, "held", 2)
+	inv.applyAndFail["reserve"] = 1
+	advance(t, c, held.ID, false, true) // reservation exists, order in prepare
+	fresh := create(t, store, "fresh", 1)
+	inv.fail["commit"] = 1
+	committing := create(t, store, "committing", 3)
+	advance(t, c, committing.ID, false, true) // stuck in commit
+
+	if err := c.AbortInterrupted(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Not stale yet: the reconciler must still pick them up right away.
+	c.reconcileOnce(context.Background(), ReconcilerConfig{StaleAfter: time.Hour, BatchSize: 10, StepTimeout: time.Second})
+
+	for _, o := range []Order{held, fresh} {
+		o, _ = store.GetOrder(context.Background(), o.ID)
+		wantStatus(t, o, StatusAborted)
+		if o.AbortReason != ReasonRestarted {
+			t.Fatalf("reason = %q", o.AbortReason)
+		}
+	}
+	committing, _ = store.GetOrder(context.Background(), committing.ID)
+	wantStatus(t, committing, StatusPlaced)
 	if inv.stock != 7 || inv.reserved() != 0 {
 		t.Fatalf("stock=%d reserved=%d", inv.stock, inv.reserved())
 	}

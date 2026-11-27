@@ -222,7 +222,7 @@ def main():
 
     log("restarting orders")
     compose("start", "orders")
-    log("waiting for reconciler (commit orders finish right away, prepare orders abort after 30s)")
+    log("waiting for reconciler (prepare orders are aborted on restart, commit orders finish)")
 
     deadline = time.monotonic() + args.recovery_timeout
     while True:

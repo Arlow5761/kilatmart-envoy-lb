@@ -135,6 +135,18 @@ func (db *Database) Transition(ctx context.Context, id string, t Transition) (bo
 	return tag.RowsAffected() == 1, nil
 }
 
+func (db *Database) AbortAllPrepared(ctx context.Context, reason string) (int64, error) {
+	tag, err := db.pool.Exec(ctx, `
+		UPDATE orders
+		SET status = 'aborting', abort_reason = $1, updated_at = now()
+		WHERE status = 'prepare'
+	`, reason)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (db *Database) ListUnresolved(ctx context.Context, staleAfter time.Duration, limit int) ([]string, error) {
 	rows, err := db.pool.Query(ctx, `
 		SELECT id

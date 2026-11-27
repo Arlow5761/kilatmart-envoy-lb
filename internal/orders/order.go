@@ -21,6 +21,7 @@ func (s Status) Terminal() bool {
 const (
 	ReasonProductNotFound = "product not found"
 	ReasonTimedOut        = "timed out waiting for inventory"
+	ReasonRestarted       = "interrupted by orders service restart"
 )
 
 type Order struct {

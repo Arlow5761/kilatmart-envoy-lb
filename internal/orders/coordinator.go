@@ -12,6 +12,7 @@ type Store interface {
 	GetOrder(ctx context.Context, id string) (Order, error)
 	Transition(ctx context.Context, id string, t Transition) (bool, error)
 	ListUnresolved(ctx context.Context, staleAfter time.Duration, limit int) ([]string, error)
+	AbortAllPrepared(ctx context.Context, reason string) (int64, error)
 }
 
 // Coordinator runs the 2PC with inventory. Decisions are persisted before
@@ -98,6 +99,19 @@ func (c *Coordinator) transition(ctx context.Context, id string, t Transition) e
 	// Losing the CAS is fine: Advance reloads and follows the winner.
 	_, err := c.store.Transition(ctx, id, t)
 	return err
+}
+
+// AbortInterrupted aborts every order left in prepare by a previous process.
+// Only safe before serving requests, and only with a single orders instance.
+func (c *Coordinator) AbortInterrupted(ctx context.Context) error {
+	n, err := c.store.AbortAllPrepared(ctx, ReasonRestarted)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		c.log.Warn("aborting orders interrupted by restart", "count", n)
+	}
+	return nil
 }
 
 type ReconcilerConfig struct {
