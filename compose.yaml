@@ -49,8 +49,12 @@ services:
       - inventorydbdata:/var/lib/postgresql
       - ./config/init-products-table.sql:/docker-entrypoint-initdb.d/init-products-table.sql:ro
 
-  inventory1: *inventory
-  inventory2: *inventory
+  inventory1:
+    <<: *inventory
+    hostname: inventory1
+  inventory2:
+    <<: *inventory
+    hostname: inventory2
 
   envoy:
     image: docker.io/envoyproxy/envoy:v1.36-latest
@@ -67,6 +71,7 @@ services:
   orders:
     image: kilatmart-envoy-lb
     command: ["orders"]
+    hostname: orders
     restart: unless-stopped
     environment:
       ORDERS_SERVICE_PORT: "8080"

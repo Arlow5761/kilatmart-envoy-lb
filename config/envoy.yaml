@@ -14,10 +14,24 @@ static_resources:
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: inventory
+                preserve_external_request_id: true
                 access_log:
                   - name: envoy.access_loggers.stdout
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          time: "%START_TIME%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          method: "%REQ(:METHOD)%"
+                          path: "%REQ(:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                          flags: "%RESPONSE_FLAGS%"
+                          attempts: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%"
+                          upstream: "%UPSTREAM_HOST_NAME%"
+                          upstream_addr: "%UPSTREAM_HOST%"
+                          failure: "%UPSTREAM_TRANSPORT_FAILURE_REASON%"
+                          duration_ms: "%DURATION%"
                 http_filters:
                   - name: envoy.filters.http.router
                     typed_config:
@@ -27,6 +41,7 @@ static_resources:
                   virtual_hosts:
                     - name: inventory
                       domains: ["*"]
+                      include_request_attempt_count: true
                       routes:
                         - match: { prefix: "/" }
                           route:

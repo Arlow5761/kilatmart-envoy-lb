@@ -19,7 +19,7 @@ func main() {
 }
 
 func run() error {
-	log := slog.Default()
+	log := service.SetupLogging("orders")
 
 	addr := service.Addr("ORDERS_SERVICE_PORT")
 	dbURI := service.MustEnv("ORDERS_DB_URI")

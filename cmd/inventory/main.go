@@ -31,6 +31,8 @@ func main() {
 }
 
 func run() error {
+	service.SetupLogging("inventory")
+
 	addr := service.Addr("INVENTORY_SERVICE_PORT")
 	dbURI := service.MustEnv("INVENTORY_DB_URI")
 

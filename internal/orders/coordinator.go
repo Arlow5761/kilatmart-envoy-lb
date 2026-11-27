@@ -5,6 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/Arlow5761/kilatmart-envoy-lb/internal/service"
+	"github.com/google/uuid"
 )
 
 type Store interface {
@@ -52,7 +55,7 @@ func (c *Coordinator) Advance(ctx context.Context, id string, presumeAbort bool)
 }
 
 func (c *Coordinator) step(ctx context.Context, order Order, presumeAbort bool) error {
-	log := c.log.With("order", order.ID, "status", order.Status)
+	log := c.log.With("order", order.ID, "status", order.Status, "request_id", service.RequestID(ctx))
 
 	switch order.Status {
 	case StatusPrepare:
@@ -147,7 +150,7 @@ func (c *Coordinator) reconcileOnce(ctx context.Context, cfg ReconcilerConfig) {
 	}
 
 	for _, id := range ids {
-		stepCtx, cancel := context.WithTimeout(ctx, cfg.StepTimeout)
+		stepCtx, cancel := context.WithTimeout(service.WithRequestID(ctx, "reconcile-"+uuid.NewString()), cfg.StepTimeout)
 		order, err := c.Advance(stepCtx, id, true)
 		cancel()
 		if err != nil {

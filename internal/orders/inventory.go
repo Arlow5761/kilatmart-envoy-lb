@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Arlow5761/kilatmart-envoy-lb/internal/service"
 	inventoryapi "github.com/Arlow5761/kilatmart-envoy-lb/pkg/inventory"
 )
 
@@ -47,7 +48,16 @@ type InventoryClient struct {
 }
 
 func NewInventoryClient(baseURL string, httpClient *http.Client) (*InventoryClient, error) {
-	client, err := inventoryapi.NewClientWithResponses(baseURL, inventoryapi.WithHTTPClient(httpClient))
+	propagate := func(ctx context.Context, req *http.Request) error {
+		if id := service.RequestID(ctx); id != "" {
+			req.Header.Set(service.RequestIDHeader, id)
+		}
+		return nil
+	}
+	client, err := inventoryapi.NewClientWithResponses(baseURL,
+		inventoryapi.WithHTTPClient(httpClient),
+		inventoryapi.WithRequestEditorFn(propagate),
+	)
 	if err != nil {
 		return nil, err
 	}

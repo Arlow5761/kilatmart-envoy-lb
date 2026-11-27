@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Arlow5761/kilatmart-envoy-lb/internal/service"
 	"github.com/Arlow5761/kilatmart-envoy-lb/pkg/orders"
 	"github.com/google/uuid"
 )
@@ -89,7 +90,7 @@ func (s *Server) NewOrder(ctx context.Context, request orders.NewOrderRequestObj
 
 	order, err = s.coordinator.Advance(advanceCtx, order.ID, false)
 	if err != nil {
-		s.log.Warn("order not settled in request", "order", order.ID, "status", order.Status, "err", err)
+		s.log.Warn("order not settled in request", "request_id", service.RequestID(ctx), "order", order.ID, "status", order.Status, "err", err)
 		return orders.NewOrder5XXApplicationProblemPlusJSONResponse{
 			Body:       problem(503, "order "+order.ID+" is still being processed, retry with the same dedupId"),
 			StatusCode: 503,

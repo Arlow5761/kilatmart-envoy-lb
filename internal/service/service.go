@@ -39,7 +39,7 @@ func Handler(spec *openapi3.T, api http.Handler) http.Handler {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.Handle("/", middleware.OapiRequestValidator(spec)(api))
-	return mux
+	return traced(mux)
 }
 
 func SignalContext() (context.Context, context.CancelFunc) {
