@@ -25,6 +25,13 @@ type NewProduct struct {
 	Stock       int    `json:"stock"`
 }
 
+// NewReservation defines model for NewReservation.
+type NewReservation struct {
+	DedupId  string `json:"dedupId"`
+	OrderId  string `json:"orderId"`
+	Quantity int    `json:"quantity"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	Status int    `json:"status"`
@@ -39,6 +46,13 @@ type ProductInfo struct {
 	Stock       int    `json:"stock"`
 }
 
+// Reservation defines model for Reservation.
+type Reservation struct {
+	OrderId   string `json:"orderId"`
+	ProductId string `json:"productId"`
+	Quantity  int    `json:"quantity"`
+}
+
 // StockDelta defines model for StockDelta.
 type StockDelta struct {
 	DedupId    string `json:"dedupId"`
@@ -47,6 +61,9 @@ type StockDelta struct {
 
 // NewProductJSONRequestBody defines body for NewProduct for application/json ContentType.
 type NewProductJSONRequestBody = NewProduct
+
+// ReserveProductJSONRequestBody defines body for ReserveProduct for application/json ContentType.
+type ReserveProductJSONRequestBody = NewReservation
 
 // UpdateProductStockJSONRequestBody defines body for UpdateProductStock for application/json ContentType.
 type UpdateProductStockJSONRequestBody = StockDelta
@@ -144,6 +161,25 @@ type ClientInterface interface {
 	// Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 	GetProduct(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CommitReservation Commits a product reservation into the main stock
+	//
+	// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
+	CommitReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReserveProductWithBody Reseves a product's stock
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+	ReserveProductWithBody(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReserveProduct Reseves a product's stock
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+	ReserveProduct(ctx context.Context, productId string, body ReserveProductJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UpdateProductStockWithBody Update stock count for a single product
 	//
 	// Takes any type of body and a specified content type.
@@ -198,6 +234,55 @@ func (c *Client) NewProduct(ctx context.Context, body NewProductJSONRequestBody,
 // Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 func (c *Client) GetProduct(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProductRequest(c.Server, productId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CommitReservation Commits a product reservation into the main stock
+//
+// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
+func (c *Client) CommitReservation(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCommitReservationRequest(c.Server, productId, orderId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReserveProductWithBody Reseves a product's stock
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+func (c *Client) ReserveProductWithBody(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReserveProductRequestWithBody(c.Server, productId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReserveProduct Reseves a product's stock
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+func (c *Client) ReserveProduct(ctx context.Context, productId string, body ReserveProductJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReserveProductRequest(c.Server, productId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -316,6 +401,94 @@ func NewGetProductRequest(server string, productId string) (*http.Request, error
 	return req, nil
 }
 
+// NewCommitReservationRequest constructs an http.Request for the CommitReservation method
+func NewCommitReservationRequest(server string, productId string, orderId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "productId", productId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "orderId", orderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/products/" + pathParam0 + "/reservations/" + pathParam1 + "/commit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReserveProductRequest calls the generic ReserveProduct builder with application/json body
+func NewReserveProductRequest(server string, productId string, body ReserveProductJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReserveProductRequestWithBody(server, productId, "application/json", bodyReader)
+}
+
+// NewReserveProductRequestWithBody constructs an http.Request for the ReserveProduct method, with any body, and a specified content type
+func NewReserveProductRequestWithBody(server string, productId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "productId", productId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/products/" + pathParam0 + "/reserve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewUpdateProductStockRequest calls the generic UpdateProductStock builder with application/json body
 func NewUpdateProductStockRequest(server string, productId string, body UpdateProductStockJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -427,6 +600,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /products/{productId} (the `GetProduct` operationId).
 	GetProductWithResponse(ctx context.Context, productId string, reqEditors ...RequestEditorFn) (*GetProductResponse, error)
+
+	// CommitReservationWithResponse Commits a product reservation into the main stock
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
+	CommitReservationWithResponse(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*CommitReservationResponse, error)
+
+	// ReserveProductWithBodyWithResponse Reseves a product's stock
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+	ReserveProductWithBodyWithResponse(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReserveProductResponse, error)
+
+	// ReserveProductWithResponse Reseves a product's stock
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+	ReserveProductWithResponse(ctx context.Context, productId string, body ReserveProductJSONRequestBody, reqEditors ...RequestEditorFn) (*ReserveProductResponse, error)
 
 	// UpdateProductStockWithBodyWithResponse Update stock count for a single product
 	//
@@ -560,6 +754,123 @@ func (r GetProductResponse) ContentType() string {
 	return ""
 }
 
+type CommitReservationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProductInfo
+	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
+	ApplicationproblemJSON4XX *Problem
+	// ApplicationproblemJSON5XX the response for an HTTP 5XX `application/problem+json` response
+	ApplicationproblemJSON5XX *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CommitReservationResponse) GetJSON200() *ProductInfo {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON4XX returns the response for an HTTP 4XX `application/problem+json` response
+func (r CommitReservationResponse) GetApplicationproblemJSON4XX() *Problem {
+	return r.ApplicationproblemJSON4XX
+}
+
+// GetApplicationproblemJSON5XX returns the response for an HTTP 5XX `application/problem+json` response
+func (r CommitReservationResponse) GetApplicationproblemJSON5XX() *Problem {
+	return r.ApplicationproblemJSON5XX
+}
+
+// GetBody returns the raw response body bytes
+func (r CommitReservationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CommitReservationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CommitReservationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CommitReservationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReserveProductResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Reservation
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON4XX the response for an HTTP 4XX `application/problem+json` response
+	ApplicationproblemJSON4XX *Problem
+	// ApplicationproblemJSON5XX the response for an HTTP 5XX `application/problem+json` response
+	ApplicationproblemJSON5XX *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReserveProductResponse) GetJSON200() *Reservation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReserveProductResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON4XX returns the response for an HTTP 4XX `application/problem+json` response
+func (r ReserveProductResponse) GetApplicationproblemJSON4XX() *Problem {
+	return r.ApplicationproblemJSON4XX
+}
+
+// GetApplicationproblemJSON5XX returns the response for an HTTP 5XX `application/problem+json` response
+func (r ReserveProductResponse) GetApplicationproblemJSON5XX() *Problem {
+	return r.ApplicationproblemJSON5XX
+}
+
+// GetBody returns the raw response body bytes
+func (r ReserveProductResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReserveProductResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReserveProductResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReserveProductResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UpdateProductStockResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -659,6 +970,45 @@ func (c *ClientWithResponses) GetProductWithResponse(ctx context.Context, produc
 		return nil, err
 	}
 	return ParseGetProductResponse(rsp)
+}
+
+// CommitReservationWithResponse Commits a product reservation into the main stock
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /products/{productId}/reservations/{orderId}/commit (the `CommitReservation` operationId).
+func (c *ClientWithResponses) CommitReservationWithResponse(ctx context.Context, productId string, orderId string, reqEditors ...RequestEditorFn) (*CommitReservationResponse, error) {
+	rsp, err := c.CommitReservation(ctx, productId, orderId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCommitReservationResponse(rsp)
+}
+
+// ReserveProductWithBodyWithResponse Reseves a product's stock
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+func (c *ClientWithResponses) ReserveProductWithBodyWithResponse(ctx context.Context, productId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReserveProductResponse, error) {
+	rsp, err := c.ReserveProductWithBody(ctx, productId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReserveProductResponse(rsp)
+}
+
+// ReserveProductWithResponse Reseves a product's stock
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /products/{productId}/reserve (the `ReserveProduct` operationId).
+func (c *ClientWithResponses) ReserveProductWithResponse(ctx context.Context, productId string, body ReserveProductJSONRequestBody, reqEditors ...RequestEditorFn) (*ReserveProductResponse, error) {
+	rsp, err := c.ReserveProduct(ctx, productId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReserveProductResponse(rsp)
 }
 
 // UpdateProductStockWithBodyWithResponse Update stock count for a single product
@@ -774,6 +1124,93 @@ func ParseGetProductResponse(rsp *http.Response) (*GetProductResponse, error) {
 	return response, nil
 }
 
+// ParseCommitReservationResponse parses an HTTP response from a CommitReservationWithResponse call
+func ParseCommitReservationResponse(rsp *http.Response) (*CommitReservationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CommitReservationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProductInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON4XX = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 5:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON5XX = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReserveProductResponse parses an HTTP response from a ReserveProductWithResponse call
+func ParseReserveProductResponse(rsp *http.Response) (*ReserveProductResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReserveProductResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Reservation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 4:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON4XX = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode/100 == 5:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON5XX = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUpdateProductStockResponse parses an HTTP response from a UpdateProductStockWithResponse call
 func ParseUpdateProductStockResponse(rsp *http.Response) (*UpdateProductStockResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -829,6 +1266,12 @@ type ServerInterface interface {
 	// GetProduct Get product details for a single product
 	// (GET /products/{productId})
 	GetProduct(w http.ResponseWriter, r *http.Request, productId string)
+	// CommitReservation Commits a product reservation into the main stock
+	// (POST /products/{productId}/reservations/{orderId}/commit)
+	CommitReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string)
+	// ReserveProduct Reseves a product's stock
+	// (POST /products/{productId}/reserve)
+	ReserveProduct(w http.ResponseWriter, r *http.Request, productId string)
 	// UpdateProductStock Update stock count for a single product
 	// (POST /products/{productId}/stock)
 	UpdateProductStock(w http.ResponseWriter, r *http.Request, productId string)
@@ -874,6 +1317,67 @@ func (siw *ServerInterfaceWrapper) GetProduct(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetProduct(w, r, productId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CommitReservation operation middleware
+func (siw *ServerInterfaceWrapper) CommitReservation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", r.PathValue("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "productId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", r.PathValue("orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CommitReservation(w, r, productId, orderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReserveProduct operation middleware
+func (siw *ServerInterfaceWrapper) ReserveProduct(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", r.PathValue("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "productId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReserveProduct(w, r, productId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1032,6 +1536,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products", wrapper.NewProduct)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/products/{productId}", wrapper.GetProduct)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/stock", wrapper.UpdateProductStock)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/reserve", wrapper.ReserveProduct)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/products/{productId}/reservations/{orderId}/commit", wrapper.CommitReservation)
 
 	return m
 }
@@ -1162,6 +1668,134 @@ func (response GetProduct5XXApplicationProblemPlusJSONResponse) VisitGetProductR
 	return err
 }
 
+type CommitReservationRequestObject struct {
+	ProductId string `json:"productId"`
+	OrderId   string `json:"orderId"`
+}
+
+type CommitReservationResponseObject interface {
+	VisitCommitReservationResponse(w http.ResponseWriter) error
+}
+
+type CommitReservation200JSONResponse ProductInfo
+
+func (response CommitReservation200JSONResponse) VisitCommitReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommitReservation4XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CommitReservation4XXApplicationProblemPlusJSONResponse) VisitCommitReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommitReservation5XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CommitReservation5XXApplicationProblemPlusJSONResponse) VisitCommitReservationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReserveProductRequestObject struct {
+	ProductId string `json:"productId"`
+	Body      *ReserveProductJSONRequestBody
+}
+
+type ReserveProductResponseObject interface {
+	VisitReserveProductResponse(w http.ResponseWriter) error
+}
+
+type ReserveProduct200JSONResponse Reservation
+
+func (response ReserveProduct200JSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReserveProduct409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReserveProduct409ApplicationProblemPlusJSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReserveProduct4XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReserveProduct4XXApplicationProblemPlusJSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReserveProduct5XXApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReserveProduct5XXApplicationProblemPlusJSONResponse) VisitReserveProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateProductStockRequestObject struct {
 	ProductId string `json:"productId"`
 	Body      *UpdateProductStockJSONRequestBody
@@ -1241,6 +1875,12 @@ type StrictServerInterface interface {
 	// GetProduct Get product details for a single product
 	// (GET /products/{productId})
 	GetProduct(ctx context.Context, request GetProductRequestObject) (GetProductResponseObject, error)
+	// CommitReservation Commits a product reservation into the main stock
+	// (POST /products/{productId}/reservations/{orderId}/commit)
+	CommitReservation(ctx context.Context, request CommitReservationRequestObject) (CommitReservationResponseObject, error)
+	// ReserveProduct Reseves a product's stock
+	// (POST /products/{productId}/reserve)
+	ReserveProduct(ctx context.Context, request ReserveProductRequestObject) (ReserveProductResponseObject, error)
 	// UpdateProductStock Update stock count for a single product
 	// (POST /products/{productId}/stock)
 	UpdateProductStock(ctx context.Context, request UpdateProductStockRequestObject) (UpdateProductStockResponseObject, error)
@@ -1338,6 +1978,66 @@ func (sh *strictHandler) GetProduct(w http.ResponseWriter, r *http.Request, prod
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetProductResponseObject); ok {
 		if err := validResponse.VisitGetProductResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CommitReservation operation middleware
+func (sh *strictHandler) CommitReservation(w http.ResponseWriter, r *http.Request, productId string, orderId string) {
+	var request CommitReservationRequestObject
+
+	request.ProductId = productId
+	request.OrderId = orderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CommitReservation(ctx, request.(CommitReservationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CommitReservation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CommitReservationResponseObject); ok {
+		if err := validResponse.VisitCommitReservationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReserveProduct operation middleware
+func (sh *strictHandler) ReserveProduct(w http.ResponseWriter, r *http.Request, productId string) {
+	var request ReserveProductRequestObject
+
+	request.ProductId = productId
+
+	var body ReserveProductJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReserveProduct(ctx, request.(ReserveProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReserveProduct")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReserveProductResponseObject); ok {
+		if err := validResponse.VisitReserveProductResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
