@@ -18,7 +18,8 @@ type BackingStoreTx interface {
 	ReserveProduct(productId string, orderId string, quantity int) (Reservation, error)
 	CommitReservation(productId string, orderId string) (Product, error)
 	AbortReservation(productId string, orderId string) error
-	Deduplicate(key string, ref string) (string, error)
+	GetDuplicate(key string) (string, error)
+	Deduplicate(key string, ref string) error
 	Commit() error
 	Abort() error
 }
@@ -52,24 +53,7 @@ func (s *Server) NewProduct(ctx context.Context, request inventory.NewProductReq
 		}
 	}()
 
-	productPayload := NewProduct{
-		Name:        request.Body.Name,
-		Description: request.Body.Description,
-		Stock:       request.Body.Stock,
-	}
-
-	product, err := tx.NewProduct(productPayload)
-	if err != nil {
-		return inventory.NewProduct5XXApplicationProblemPlusJSONResponse{
-			Body: inventory.Problem{
-				Status: 500,
-				Title:  "internal server error",
-			},
-			StatusCode: 500,
-		}, nil
-	}
-
-	duplicateRef, err := tx.Deduplicate(request.Body.DedupId, product.id)
+	duplicateRef, err := tx.GetDuplicate(request.Body.DedupId)
 	if err != nil {
 		return inventory.NewProduct5XXApplicationProblemPlusJSONResponse{
 			Body: inventory.Problem{
@@ -95,6 +79,34 @@ func (s *Server) NewProduct(ctx context.Context, request inventory.NewProductReq
 			Name:        product.Name(),
 			Description: product.Description(),
 			Stock:       product.Stock(),
+		}, nil
+	}
+
+	productPayload := NewProduct{
+		Name:        request.Body.Name,
+		Description: request.Body.Description,
+		Stock:       request.Body.Stock,
+	}
+
+	product, err := tx.NewProduct(productPayload)
+	if err != nil {
+		return inventory.NewProduct5XXApplicationProblemPlusJSONResponse{
+			Body: inventory.Problem{
+				Status: 500,
+				Title:  "internal server error",
+			},
+			StatusCode: 500,
+		}, nil
+	}
+
+	err = tx.Deduplicate(request.Body.DedupId, product.id)
+	if err != nil {
+		return inventory.NewProduct5XXApplicationProblemPlusJSONResponse{
+			Body: inventory.Problem{
+				Status: 500,
+				Title:  "internal server error",
+			},
+			StatusCode: 500,
 		}, nil
 	}
 
@@ -176,30 +188,7 @@ func (s *Server) UpdateProductStock(ctx context.Context, request inventory.Updat
 		}
 	}()
 
-	product, err := tx.MutateProductStock(request.ProductId, request.Body.StockDelta)
-	if err != nil {
-		if errors.Is(err, DBErrNotFound) {
-			return inventory.UpdateProductStock409ApplicationProblemPlusJSONResponse{
-				Status: 404,
-				Title:  "product not found",
-			}, nil
-		} else if errors.Is(err, DBErrInvalidStock) {
-			return inventory.UpdateProductStock409ApplicationProblemPlusJSONResponse{
-				Status: 409,
-				Title:  "not enough stock",
-			}, nil
-		} else {
-			return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{
-				Body: inventory.Problem{
-					Status: 500,
-					Title:  "internal server error",
-				},
-				StatusCode: 500,
-			}, nil
-		}
-	}
-
-	duplicateRef, err := tx.Deduplicate(request.Body.DedupId, product.id)
+	duplicateRef, err := tx.GetDuplicate(request.Body.DedupId)
 	if err != nil {
 		return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{
 			Body: inventory.Problem{
@@ -225,6 +214,40 @@ func (s *Server) UpdateProductStock(ctx context.Context, request inventory.Updat
 			Name:        product.Name(),
 			Description: product.Description(),
 			Stock:       product.Stock(),
+		}, nil
+	}
+
+	product, err := tx.MutateProductStock(request.ProductId, request.Body.StockDelta)
+	if err != nil {
+		if errors.Is(err, DBErrNotFound) {
+			return inventory.UpdateProductStock409ApplicationProblemPlusJSONResponse{
+				Status: 404,
+				Title:  "product not found",
+			}, nil
+		} else if errors.Is(err, DBErrInvalidStock) {
+			return inventory.UpdateProductStock409ApplicationProblemPlusJSONResponse{
+				Status: 409,
+				Title:  "not enough stock",
+			}, nil
+		} else {
+			return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{
+				Body: inventory.Problem{
+					Status: 500,
+					Title:  "internal server error",
+				},
+				StatusCode: 500,
+			}, nil
+		}
+	}
+
+	err = tx.Deduplicate(request.Body.DedupId, product.id)
+	if err != nil {
+		return inventory.UpdateProductStock5XXApplicationProblemPlusJSONResponse{
+			Body: inventory.Problem{
+				Status: 500,
+				Title:  "internal server error",
+			},
+			StatusCode: 500,
 		}, nil
 	}
 
@@ -387,13 +410,13 @@ func (s *Server) AbortReservation(ctx context.Context, request inventory.AbortRe
 		if errors.Is(err, DBErrNotFound) {
 			return inventory.AbortReservation404ApplicationProblemPlusJSONResponse{
 				Status: 404,
-				Title: "reservation not found",
+				Title:  "reservation not found",
 			}, nil
 		} else {
 			return inventory.AbortReservation5XXApplicationProblemPlusJSONResponse{
 				Body: inventory.Problem{
 					Status: 500,
-					Title: "internal server error",
+					Title:  "internal server error",
 				},
 				StatusCode: 500,
 			}, nil

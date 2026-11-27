@@ -276,7 +276,7 @@ func (tx *Transaction) AbortReservation(productId string, orderId string) error 
 	return nil
 }
 
-func (tx *Transaction) Deduplicate(key string, ref string) (string, error) {
+func (tx *Transaction) GetDuplicate(key string) (string, error) {
 	const query = `
 		SELECT ref
 		FROM dedup
@@ -287,22 +287,25 @@ func (tx *Transaction) Deduplicate(key string, ref string) (string, error) {
 	err := tx.tx.QueryRow(tx.ctx, query, key).Scan(&duplicateRef)
 
 	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		} else {
 			return "", err
 		}
-
-		const insertQuery = `
-			INSERT INTO dedup (key, ref, status)
-			VALUES ($1, $2, $3)
-		`
-
-		_, err := tx.tx.Exec(tx.ctx, insertQuery, key, ref)
-		if err != nil {
-			return "", err
-		}
-
-		return "", nil
 	}
 
 	return duplicateRef, nil
+}
+
+func (tx *Transaction) Deduplicate(key string, ref string) error {
+	const insertQuery = `
+		INSERT INTO dedup (key, ref) VALUES ($1, $2)
+	`
+
+	_, err := tx.tx.Exec(tx.ctx, insertQuery, key, ref)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
