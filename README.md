@@ -17,6 +17,10 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+The databases start with sample data: 10 products and 5 placed orders (fixed
+IDs in `config/init-*.sql`). Product `019a0000-0000-7000-8000-000000000010` is
+out of stock, so ordering it returns 409.
+
 Schemas are applied only when a database volume is first created. After a
 schema change, recreate them with `docker compose down -v`.
 
@@ -27,7 +31,7 @@ curl -H 'Content-Type: application/json' localhost:8081/products \
 
 # place an order
 curl -H 'Content-Type: application/json' localhost:8080/orders \
-  -d '{"dedupId":"'$(uuidgen)'","productId":"<id>","quantity":2}'
+  -d '{"dedupId":"'$(uuidgen)'","productId":"019a0000-0000-7000-8000-000000000001","quantity":2}'
 ```
 
 Envoy's admin UI is on `localhost:9901` (`/clusters` shows host health).
