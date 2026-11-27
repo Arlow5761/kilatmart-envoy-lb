@@ -31,8 +31,8 @@ func (p Product) Stock() int {
 
 type Reservation struct {
 	productId string
-	orderId string
-	quantity int
+	orderId   string
+	quantity  int
 }
 
 func (r Reservation) ProductID() string {
