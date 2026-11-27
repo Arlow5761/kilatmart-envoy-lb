@@ -42,15 +42,22 @@ class Load:
             time.sleep(max(0, next_at - time.monotonic()))
 
     def _place(self, rid, phase):
+        dedup = str(uuid.uuid4())
         start = time.monotonic()
-        try:
-            code, _, _ = http("POST", f"{ORDERS_URL}/orders",
-                              {"dedupId": str(uuid.uuid4()), "productId": self.product, "quantity": 1},
-                              headers={"X-Request-Id": rid})
-        except Exception:
-            code = "conn-error"
+        code = place_order(self.product, dedup, rid)
         with self.lock:
-            self.results.append({"rid": rid, "phase": phase, "status": code, "ms": (time.monotonic() - start) * 1000})
+            self.results.append({"rid": rid, "phase": phase, "status": code, "dedup": dedup,
+                                 "submitted": start, "ms": (time.monotonic() - start) * 1000})
+
+
+def place_order(product, dedup, rid, timeout=30):
+    """Returns the HTTP status, or "conn-error"."""
+    try:
+        code, _, _ = http("POST", f"{ORDERS_URL}/orders", {"dedupId": dedup, "productId": product, "quantity": 1},
+                          timeout=timeout, headers={"X-Request-Id": rid})
+        return code
+    except Exception:
+        return "conn-error"
 
 
 class Monitor:
