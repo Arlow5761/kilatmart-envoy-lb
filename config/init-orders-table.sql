@@ -1,4 +1,4 @@
-CREATE TYPE  order_status AS ENUM ('draft', 'placed');
+CREATE TYPE  order_status AS ENUM ('prepare', 'commit', 'placed');
 
 CREATE TABLE orders (
     id UUID DEFAULT uuidv7() PRIMARY KEY,
