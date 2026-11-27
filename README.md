@@ -40,6 +40,23 @@ service mid-flight, restarts it and checks that both databases agree once the
 reconciler is done. It wipes the stack's databases unless run with
 `--no-reset`; see `--help` for knobs.
 
+## Failover test
+
+`test/failover_test.py` keeps a steady order load running while one inventory
+replica is killed (`--mode kill`), stopped or frozen (`--mode pause`), then
+brought back. Every second it prints order results and each replica's traffic
+and health as Envoy sees it; at the end it prints per-phase stats and traces
+of the slowest requests during the outage, showing every Envoy attempt and
+which replica handled it.
+
+Requests are traceable by `X-Request-Id`: orders forwards it to inventory,
+and Envoy and every service log it as JSON, inventory replicas with their
+instance name. To follow a request by hand:
+
+```sh
+docker compose logs envoy inventory1 inventory2 orders | grep <request-id>
+```
+
 ## How orders stay consistent
 
 Placing an order is a two-phase commit, with the orders service as
