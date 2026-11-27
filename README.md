@@ -4,6 +4,9 @@ One orders service talks to two inventory replicas through Envoy, which load
 balances (round robin + health checks), retries 5xx/connection failures on the
 other replica, and enforces timeouts (2s per try, 10s total).
 
+Slides (IF4052 B2 service proxy):
+[Google Slides](https://docs.google.com/presentation/d/13k6_xyXbyjyxTgJV3SxJ9rTMIYHIcHk8Rz3WE36IaE8/edit?usp=sharing)
+
 ```
 client -> orders :8080 -> envoy :8081 -> inventory1 / inventory2 -> inventorydb
              |
